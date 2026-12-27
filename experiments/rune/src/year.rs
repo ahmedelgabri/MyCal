@@ -10,6 +10,7 @@ use crate::dates;
 use crate::grid::View;
 use crate::kit::pressable;
 use crate::language;
+use crate::model::{Event, Reply};
 use crate::state::State;
 use crate::theme::{Theme, css, pixel};
 
@@ -90,6 +91,7 @@ pub fn view(s: &State, t: &Theme, dark: bool) -> El {
         height.to_bits(),
         first,
         s.now.date(),
+        s.years.contains_key(&first),
     );
     let months = memo("months", version, || {
         let dots = dots(s, t);
@@ -110,16 +112,46 @@ pub fn view(s: &State, t: &Theme, dark: bool) -> El {
     area.on_scroll_offset_state(crate::scrolled).child(content)
 }
 
+/// What a dot needs of an event. A year can have many thousands, so no more of them is kept.
+pub struct Dot {
+    days: (NaiveDate, NaiveDate),
+    source_id: String,
+    color: Option<String>,
+    declined: bool,
+}
+
+/// A working location is a label for the day, not an event: it has no dot.
+pub fn kept(events: &[Event]) -> Vec<Dot> {
+    let events = events
+        .iter()
+        .filter(|event| event.working_location.is_none());
+    events
+        .filter_map(|event| {
+            let (start, end) = dates::span(&event.start, &event.end)?;
+            Some(Dot {
+                days: dates::days_touched(start, end),
+                source_id: event.source_id.clone(),
+                color: event.color.clone(),
+                declined: event.response == Some(Reply::Declined),
+            })
+        })
+        .collect()
+}
+
 /// The colors of the events of each day, at most three: a year shows where something is, and whose.
-fn dots(s: &State, t: &Theme) -> HashMap<NaiveDate, Vec<Color>> {
+/// Until the year in view has its answer, they are of the events it had before.
+pub fn dots(s: &State, t: &Theme) -> HashMap<NaiveDate, Vec<Color>> {
     let mut days: HashMap<NaiveDate, Vec<Color>> = HashMap::new();
     let (first, after) = s.grid.in_view();
-    for event in s.grid.events.iter().filter(|event| s.prefs.shows(event)) {
-        let Some((start, end)) = dates::span(&event.start, &event.end) else {
+    let loaded = (s.grid.loaded == Some((first, after))).then(|| kept(&s.grid.events));
+    let all = loaded.as_ref().or_else(|| s.years.get(&first));
+    for dot in all.into_iter().flatten() {
+        if !s.prefs.shows_from(&dot.source_id, dot.declined) {
             continue;
-        };
-        let color = t.drawable(crate::cards::own_color(s, event));
-        let (from, to) = dates::days_touched(start, end);
+        }
+        let color = crate::cards::color_from(s, dot.color.as_deref(), &dot.source_id);
+        let color = t.drawable(color);
+        let (from, to) = dot.days;
         for day in from
             .max(first)
             .iter_days()

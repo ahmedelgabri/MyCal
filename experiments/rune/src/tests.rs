@@ -12,8 +12,10 @@ use crate::dates;
 use crate::form::When;
 use crate::grid::View;
 use crate::moving::Slot;
-use crate::prefs::{LOCAL_ZONE, Prefs, ZoneColumn};
+use crate::prefs::{LOCAL_ZONE, Prefs, ThemeName, ZoneColumn};
 use crate::state::{self, Inbox, State};
+use crate::theme::Theme;
+use crate::year;
 
 const FRAME: f64 = 1.0 / 60.0;
 
@@ -1323,6 +1325,54 @@ fn what_is_next_today_shows_beside_other_months() {
         window.rt.state.grid.in_view().0,
         at(0, 0).date() - chrono::Duration::days(4)
     );
+}
+
+impl Window {
+    /// The days of the year in view that have a dot.
+    fn dotted(&self) -> Vec<String> {
+        let theme = Theme::new(ThemeName::Classic, false);
+        let mut days: Vec<_> = year::dots(&self.rt.state, &theme).into_keys().collect();
+        days.sort();
+        days.iter().map(ToString::to_string).collect()
+    }
+}
+
+#[test]
+fn a_step_to_another_year_has_its_dots_at_once() {
+    let mut window = Window::new(&json!([]));
+    window.write("y");
+    window.answer("events", json!({ "events": [], "errors": [] }));
+    window.wait(0.2);
+    let next = json!({
+        "start": dates::wire(at(10, 0) + chrono::Duration::days(365)),
+        "end": dates::wire(at(11, 0) + chrono::Duration::days(365)),
+    });
+    let place = json!({
+        "start": dates::wire(at(10, 0) + chrono::Duration::days(366)),
+        "end": dates::wire(at(11, 0) + chrono::Duration::days(366)),
+        "workingLocation": "home",
+    });
+    let events = json!([event("Review", 10, &next), event("Home", 10, &place)]);
+    let asked = window.answer("events", json!({ "events": events, "errors": [] }));
+    let new_year = |year| NaiveDate::from_ymd_opt(year, 1, 1).expect("a day");
+    let start = |year| dates::wire(dates::midnight(new_year(year)));
+    assert_eq!(asked, [start(2027), start(2028)]);
+    // The year before comes next.
+    assert_eq!(
+        window.answer("events", json!({ "events": [], "errors": [] }))[0],
+        start(2025)
+    );
+
+    window.rt.update(|state, tx| state.go_by(1, tx));
+    window.draw();
+    assert_eq!(window.dotted(), ["2027-11-20"]);
+
+    // The year is still asked for, and then shows what it has now.
+    window.wait(0.2);
+    while window.dotted() == ["2027-11-20"] {
+        window.answer("events", json!({ "events": [], "errors": [] }));
+    }
+    assert!(window.dotted().is_empty());
 }
 
 #[test]
