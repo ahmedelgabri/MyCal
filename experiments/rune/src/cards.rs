@@ -528,7 +528,7 @@ fn timed(
         if pose.is_free() {
             inside
         } else {
-            inside.clip_x().clip_y()
+            inside.clip_soft(0.0)
         }
     } else {
         let lines = if pose.is_free() {

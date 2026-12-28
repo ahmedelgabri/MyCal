@@ -537,6 +537,26 @@ fn two_clicks_on_free_time_make_an_hour() {
 }
 
 #[test]
+fn a_short_event_keeps_its_long_title_inside_the_card() {
+    let title = "Planning the next release with the whole team";
+    let meeting = event(title, 10, &json!({ "end": dates::wire(at(10, 30)) }));
+    let window = Window::new(&json!([meeting]));
+    let elements = window.rt.elements();
+    let card = elements
+        .iter()
+        .find(|el| el.label.iter().any(|name| name.starts_with(title)))
+        .expect("the event card");
+    let words = elements
+        .iter()
+        .find(|el| el.text.as_deref() == Some(title))
+        .expect("the title");
+    let [x, _, width, _] = card.rect;
+    let [left, _, visible, _] = words.visible;
+    assert!(visible > 0.0);
+    assert!(left + visible <= x + width);
+}
+
+#[test]
 fn a_dragged_event_moves_by_half_hours_and_stays_there() {
     let mut window = Window::new(&json!([event("Review", 10, &json!({}))]));
     let from = window.spot(half_hour(10, 30));

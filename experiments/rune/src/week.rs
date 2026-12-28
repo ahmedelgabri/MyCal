@@ -537,8 +537,7 @@ fn day_column(s: &State, t: &Theme, m: &Measures, column: i32) -> El {
         let mut shade = el()
             .absolute(0.0, from * m.hour)
             .size(m.day, (to - from) * m.hour)
-            .clip_x()
-            .clip_y()
+            .clip_soft(0.0)
             .fill(t.off_hours);
         if t.off_hatch > 0.0 {
             // On whole pixels, so that the stripes stay sharp.
