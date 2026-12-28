@@ -12,7 +12,7 @@ import {
 } from 'react'
 import { flushSync } from 'react-dom'
 
-import { dayStep, formatLongDate, formatWeekday } from '../dates'
+import { dayStep, formatLongDate, formatMonth, formatWeekday } from '../dates'
 import type { Settings } from '../settings'
 import { dotClass, dotsCss } from '../year-dots'
 import { dateOf, dayOf, dayText, isWeekendDay, WEEK, weekOf, yearDays } from './days'
@@ -31,19 +31,23 @@ type Open = (view: 'dayGridMonth' | 'timeGridDay', date: Date) => void
 const monthKey = (year: number, month: number): string => `${year}-${String(month + 1).padStart(2, '0')}`
 
 /** Prefer square months and complete rows. Keep days readable when the year has to scroll. */
-function fitYear(scroller: HTMLElement): void {
+function fitYear(scroller: HTMLElement): boolean {
   const { clientWidth: width, clientHeight: height } = scroller
   const capacity = Math.floor(width / MONTH_MIN_WIDTH)
   const preferred = width >= 2.1 * height ? 6 : width >= 0.9 * height ? 4 : 3
   const across = [6, 4, 3, 2].find((count) => count <= capacity && count <= preferred) ?? 1
   // Scale all dates together. Per-tile container queries forced repeated layout on year changes.
-  const size = Math.min(width / across, Math.max(MONTH_MIN_HEIGHT, (height * across) / MONTHS.length))
+  const rows = MONTHS.length / across
+  const size = Math.min(width / across, Math.max(MONTH_MIN_HEIGHT, height / rows))
   scroller.style.setProperty('--months-across', String(across))
   scroller.style.setProperty('--month-unit', `${size / 100}px`)
+  const overflows = rows * MONTH_MIN_HEIGHT > height
+  if (!overflows && scroller.scrollTop !== 0) scroller.scrollTop = 0
+  return overflows
 }
 
 /** Moves the focus from day to day with the arrow keys, also into the month before or after. */
-function moveFocus(e: KeyboardEvent, weekends: boolean): void {
+function moveFocus(e: KeyboardEvent, weekends: boolean, onMove: (next: HTMLElement) => void): void {
   if (!(e.target instanceof HTMLElement) || !e.target.matches('.nt-day-number')) return
   if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
   const step = dayStep(e.key, weekends)
@@ -58,6 +62,31 @@ function moveFocus(e: KeyboardEvent, weekends: boolean): void {
   if (previous) previous.tabIndex = -1
   next.tabIndex = 0
   next.focus()
+  onMove(next)
+}
+
+function resetMonthFocus(month: Element): void {
+  let first = true
+  for (const day of month.querySelectorAll<HTMLElement>('.nt-day-number')) {
+    day.tabIndex = first ? 0 : -1
+    first = false
+  }
+}
+
+/** Isolated subscriber so calendar visibility toggles update only the dot stylesheet, never the 12 months. */
+function YearDots({
+  dots,
+  currentMonth,
+}: {
+  dots: Atom.Atom<Map<string, string[]>>
+  currentMonth: string
+}): JSX.Element {
+  const dotRules = dotsCss(useAtomValue(dots))
+  return (
+    <style>
+      {`[data-year-scroll] [data-date="${currentMonth}"] .nt-month-title { color: var(--mc-year-current); }\n${dotRules}`}
+    </style>
+  )
 }
 
 /** A year at a glance: twelve months whose days show, as dots, on which calendars something is. */
@@ -79,17 +108,10 @@ export function YearGrid({
   onOpen: Open
 }): JSX.Element {
   const scroller = useRef<HTMLDivElement>(null)
+  const overflows = useRef(false)
+  const movedFocus = useRef(false)
   const [year, setYear] = useState(opens.getFullYear())
   const today = dayOf(useAtomValue(minuteClock))
-
-  const goTo = (date: Date): void => {
-    const shown = date.getFullYear()
-    flushSync(() => {
-      setYear(shown)
-    })
-    tell(shown)
-    reveal(date)
-  }
 
   const tell = (shown: number): void => {
     const { from, to } = yearDays(shown)
@@ -98,23 +120,39 @@ export function YearGrid({
 
   /** A short window has no room for the whole year: the month of the date can be under the edge. */
   const reveal = (date: Date): void => {
-    if (!scroller.current) return
-    scroller.current.scrollTop = 0
-    const month = scroller.current.querySelector(`[data-date="${monthKey(date.getFullYear(), date.getMonth())}"]`)
+    const el = scroller.current
+    if (!el || !overflows.current) return
+    el.scrollTop = 0
+    const month = el.querySelector(`[data-date="${monthKey(date.getFullYear(), date.getMonth())}"]`)
     if (!month) return
-    const { bottom, top } = scroller.current.getBoundingClientRect()
+    const { bottom, top } = el.getBoundingClientRect()
     const box = month.getBoundingClientRect()
-    if (box.bottom > bottom) scroller.current.scrollTop = box.top - top
+    if (box.bottom > bottom) el.scrollTop = box.top - top
+  }
+
+  const goTo = (date: Date): void => {
+    const shown = date.getFullYear()
+    flushSync(() => {
+      setYear(shown)
+      tell(shown)
+    })
+    reveal(date)
   }
 
   useLayoutEffect(() => {
-    if (scroller.current) fitYear(scroller.current)
+    if (scroller.current) overflows.current = fitYear(scroller.current)
     tell(year)
     reveal(opens)
     // Once, when the view opens; after that the handle moves it.
   }, [])
+  useLayoutEffect(() => {
+    // Only reset DOM tabIndex when arrow-key navigation moved it away from the first day of a month.
+    if (!movedFocus.current || !scroller.current) return
+    movedFocus.current = false
+    for (const month of scroller.current.querySelectorAll('.nt-month')) resetMonthFocus(month)
+  }, [year])
   useSizes([scroller], () => {
-    if (scroller.current) fitYear(scroller.current)
+    if (scroller.current) overflows.current = fitYear(scroller.current)
   })
   useImperativeHandle(ref, () => ({
     goTo,
@@ -131,18 +169,17 @@ export function YearGrid({
       ref={scroller}
       data-year-scroll=""
       onKeyDown={(e) => {
-        moveFocus(e, showWeekends)
+        moveFocus(e, showWeekends, () => {
+          movedFocus.current = true
+        })
       }}
     >
       {/* Rules and not styles on the days, so the dots arrive without drawing 365 days again. */}
-      <style>
-        {`[data-year-scroll] [data-date="${monthKey(now.getFullYear(), now.getMonth())}"] .nt-month-title { color: var(--mc-year-current); }\n${dotsCss(useAtomValue(dots))}`}
-      </style>
+      <YearDots dots={dots} currentMonth={monthKey(now.getFullYear(), now.getMonth())} />
       <div className="nt-months" role="list" aria-label={String(year)}>
         {MONTHS.map((month) => (
           <Month
-            // A new year is new months: the day that takes the focus is set by hand, see `moveFocus`.
-            key={`${year}-${month}-${weekStart}-${showWeekends}`}
+            key={`${month}-${weekStart}-${showWeekends}`}
             year={year}
             month={month}
             weekStart={weekStart}
@@ -173,7 +210,7 @@ const Month = memo(function Month({
 }): JSX.Element {
   const first = new Date(year, month, 1)
   const start = weekOf(dayOf(first), weekStart)
-  const title = first.toLocaleDateString(undefined, { month: 'long' })
+  const title = formatMonth(first)
   const key = monthKey(year, month)
   const rows = Array.from({ length: WEEKS }, (_week, week) =>
     Array.from({ length: WEEK }, (_day, i) => start + week * WEEK + i).filter((day) => weekends || !isWeekendDay(day)),
@@ -195,20 +232,21 @@ const Month = memo(function Month({
       </a>
       <div className="nt-month-days" role="table" aria-labelledby={`month-${key}`}>
         <div role="row">
-          {rows[0]?.map((day) => (
-            <div className="dh-weekday" role="columnheader" key={day} aria-label={formatWeekday(dateOf(day), 'long')}>
+          {rows[0]?.map((day, col) => (
+            <div className="dh-weekday" role="columnheader" key={col} aria-label={formatWeekday(dateOf(day), 'long')}>
               {formatWeekday(dateOf(day), 'narrow')}
             </div>
           ))}
         </div>
-        {rows.map((days) => (
-          <div role="row" key={days[0]}>
-            {days.map((day) => {
-              if (!isInMonth(day)) return <div role="cell" aria-disabled key={day} />
+        {rows.map((days, rowIndex) => (
+          <div role="row" key={rowIndex}>
+            {days.map((day, colIndex) => {
+              if (!isInMonth(day)) return <div role="cell" aria-disabled key={colIndex} />
               const date = dateOf(day)
+              const text = dayText(day)
               return (
-                <div role="cell" key={day} data-date={dayText(day)} aria-current={day === today ? 'date' : undefined}>
-                  <div className={`nt-day-top ${dotClass(dayText(day))}`}>
+                <div role="cell" key={colIndex} data-date={text} aria-current={day === today ? 'date' : undefined}>
+                  <div className={`nt-day-top ${dotClass(text)}`}>
                     <a
                       className="nt-day-number"
                       role="link"

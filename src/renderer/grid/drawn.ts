@@ -64,13 +64,15 @@ export function toDrawn({ event, stack, color }: Stacked & { color: string }): D
   }
 }
 
+const titleOrder = new Intl.Collator()
+
 /** The order events are stacked and read in: working locations, then by start, the longer one first. */
 export const inOrder = (a: DrawnEvent, b: DrawnEvent): number =>
   a.order - b.order ||
   a.start.getTime() - b.start.getTime() ||
   b.end.getTime() - b.start.getTime() - (a.end.getTime() - a.start.getTime()) ||
   Number(a.allDay) - Number(b.allDay) ||
-  a.event.title.localeCompare(b.event.title)
+  titleOrder.compare(a.event.title, b.event.title)
 
 /** What the pointer draws while it moves or resizes an event, or drags across empty time for a new one. */
 export interface Draft {
@@ -108,26 +110,46 @@ export function pieceOf({ item, when, kind }: Omit<Draft, 'kind'> & { kind?: Dra
 
 const NONE: readonly DrawnEvent[] = []
 
+function isSameList(a: readonly DrawnEvent[] | undefined, b: readonly DrawnEvent[]): boolean {
+  if (a?.length !== b.length) return false
+  for (let i = 0; i < b.length; i += 1) {
+    if (a[i] !== b[i]) return false
+  }
+  return true
+}
+
 /**
- * Sorts events into groups by number, such as the days they touch. A group with the same events as the last
- * time is the same array, so what draws it does not draw again.
+ * Sorts events into groups by number, such as the days they touch. Each group is sorted lazily on first
+ * read and keeps the same array reference when its items did not change, so what draws it does not draw again.
  */
 export function createGroups(
   groupsOf: (item: DrawnEvent) => { from: number; to: number },
+  options?: { filter?: (item: DrawnEvent) => boolean; compare?: (a: DrawnEvent, b: DrawnEvent) => number },
 ): (items: readonly DrawnEvent[]) => (group: number) => readonly DrawnEvent[] {
   let last = new Map<number, DrawnEvent[]>()
+  const filter = options?.filter
+  const compare = options?.compare
   return (items) => {
-    const next = new Map<number, DrawnEvent[]>()
+    const prev = last
+    const buckets = new Map<number, DrawnEvent[]>()
     for (const item of items) {
+      if (filter && !filter(item)) continue
       const { from, to } = groupsOf(item)
-      for (let group = from; group < to; group += 1) addTo(next, group, item)
+      for (let group = from; group < to; group += 1) addTo(buckets, group, item)
     }
-    for (const [group, list] of next) {
-      const before = last.get(group)
-      if (before?.length === list.length && list.every((item, i) => item === before[i])) next.set(group, before)
+    const resolved = new Map<number, DrawnEvent[]>()
+    last = resolved
+    return (group) => {
+      const done = resolved.get(group)
+      if (done) return done
+      const raw = buckets.get(group)
+      if (!raw) return NONE
+      if (compare && raw.length > 1) raw.sort(compare)
+      const before = prev.get(group)
+      const list = before && isSameList(before, raw) ? before : raw
+      resolved.set(group, list)
+      return list
     }
-    last = next
-    return (group) => next.get(group) ?? NONE
   }
 }
 

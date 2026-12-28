@@ -7,11 +7,11 @@ import type { RequestFailed } from './calendar-api'
 import { drawable } from './colors'
 import { nextFrame } from './dom-effects'
 import { keepUnchanged, stackCopies } from './event-copies'
-import { dateOf, yearDays } from './grid/days'
+import { dateOf, dayText, yearDays } from './grid/days'
 import { toDrawn, type DrawnEvent } from './grid/drawn'
 import { keptAtom } from './registry'
 import type { Settings } from './settings'
-import { dotsByDay } from './year-dots'
+import { touchedDayRange } from './year-dots'
 
 /** Days, from the first to the one after the last. */
 export interface DayRange {
@@ -66,17 +66,109 @@ const widen = ({ from, to }: DayRange, days: number): DayRange => ({ from: from 
 const covers = (outer: DayRange | undefined, inner: DayRange): boolean =>
   outer !== undefined && outer.from <= inner.from && outer.to >= inner.to
 
-/** What a dot needs of an event. A year can have many thousands, so no more of them is kept. */
-type DotEvent = Pick<CalendarEvent, 'start' | 'end' | 'sourceId' | 'color' | 'response' | 'workingLocation'>
+/** A deduplicated dot contributor on one day of a cached year. */
+interface YearDotEntry {
+  sourceIndex: number
+  color: string | undefined
+  declined: boolean
+}
 
-const dotEvent = ({ start, end, sourceId, color, response, workingLocation }: CalendarEvent): DotEvent => ({
-  start,
-  end,
-  sourceId,
-  color,
-  response,
-  workingLocation,
-})
+/** Pre-indexed, per-day deduplicated year dots: avoids re-parsing 10k events on year switch or sidebar toggle. */
+interface YearIndex {
+  sources: string[]
+  days: { key: string; entries: YearDotEntry[] }[]
+}
+
+const MAX_DOTS = 3
+
+interface YearDayBucket {
+  entries: YearDotEntry[]
+  seenNonDeclined: Set<string>
+  seenDeclined: Set<string>
+}
+
+function recordDayDot(byDay: Map<number, YearDayBucket>, day: number, dedupKey: string, entry: YearDotEntry): void {
+  let bucket = byDay.get(day)
+  if (!bucket) {
+    bucket = { entries: [], seenNonDeclined: new Set(), seenDeclined: new Set() }
+    byDay.set(day, bucket)
+  }
+  if (bucket.seenNonDeclined.has(dedupKey)) return
+  if (entry.declined) {
+    if (bucket.seenDeclined.has(dedupKey)) return
+    bucket.seenDeclined.add(dedupKey)
+  } else {
+    bucket.seenNonDeclined.add(dedupKey)
+  }
+  bucket.entries.push(entry)
+}
+
+function indexYear(events: readonly CalendarEvent[], range?: DayRange): YearIndex {
+  const sources: string[] = []
+  const sourceIds = new Map<string, number>()
+  const byDay = new Map<number, YearDayBucket>()
+  const minDay = range ? range.from : -Infinity
+  const maxDay = range ? range.to - 1 : Infinity
+
+  for (const event of events) {
+    // A working location is a label for the day, not an event: it has no dot.
+    if (event.workingLocation) continue
+    const [rawFrom, rawTo] = touchedDayRange(event.start, event.end)
+    const from = rawFrom < minDay ? minDay : rawFrom
+    const to = rawTo > maxDay ? maxDay : rawTo
+    if (from > to) continue
+    let sourceIndex = sourceIds.get(event.sourceId)
+    if (sourceIndex === undefined) {
+      sourceIndex = sources.length
+      sources.push(event.sourceId)
+      sourceIds.set(event.sourceId, sourceIndex)
+    }
+    const declined = event.response === 'declined'
+    const color = event.color
+    const dedupKey = color === undefined ? String(sourceIndex) : `${sourceIndex}|${color}`
+    const entry: YearDotEntry = { sourceIndex, color, declined }
+    for (let day = from; day <= to; day += 1) recordDayDot(byDay, day, dedupKey, entry)
+  }
+
+  const days: { key: string; entries: YearDotEntry[] }[] = []
+  for (const [day, bucket] of byDay) {
+    days.push({ key: dayText(day), entries: bucket.entries })
+  }
+  return { sources, days }
+}
+
+function resolveDayDots(
+  entries: readonly YearDotEntry[],
+  visible: readonly boolean[],
+  sourceColors: readonly string[],
+  showDeclined: boolean,
+): string[] {
+  const shown: string[] = []
+  for (const entry of entries) {
+    if (visible[entry.sourceIndex] !== true || (!showDeclined && entry.declined)) continue
+    const color = entry.color === undefined ? (sourceColors[entry.sourceIndex] ?? '') : drawable(entry.color)
+    if (shown.includes(color)) continue
+    shown.push(color)
+    if (shown.length === MAX_DOTS) break
+  }
+  return shown
+}
+
+function dotsFromIndex(index: YearIndex, look: CalendarLook, showDeclined: boolean): Map<string, string[]> {
+  const result = new Map<string, string[]>()
+  if (index.sources.length === 0 || index.days.length === 0) return result
+  const visible = index.sources.map((id) => look.isVisible(id))
+  const sourceColors = index.sources.map((id, i) => (visible[i] === true ? drawable(look.colorOf(id)) : ''))
+  for (const { key, entries } of index.days) {
+    const shown = resolveDayDots(entries, visible, sourceColors, showDeclined)
+    if (shown.length > 0) result.set(key, shown)
+  }
+  return result
+}
+
+interface LoadedBatch extends Request {
+  events: CalendarEvent[]
+}
 
 function eventsIn({ from, to }: DayRange, events: readonly CalendarEvent[]): CalendarEvent[] {
   const startMs = dateOf(from).getTime()
@@ -100,6 +192,7 @@ interface Request {
 }
 
 const NO_EVENTS: readonly DrawnEvent[] = []
+const NO_DOTS = new Map<string, string[]>()
 
 interface Deps {
   registry: AtomRegistry.AtomRegistry
@@ -118,11 +211,11 @@ export function createEventFeed(
   { registry, run, painted = nextFrame.pipe(Effect.andThen(Effect.sleep(FILL_DELAY_MS))) }: Deps,
 ): EventFeed {
   const inView = keptAtom<InView | null>(null)
-  const loaded = keptAtom<(Request & { events: CalendarEvent[] }) | null>(null)
+  const loaded = keptAtom<LoadedBatch | null>(null)
   /** How many hold the events on screen: a pointer that is down on them, or a change that is being sent. */
   const holders = keptAtom(0)
   /** The years as last loaded, by their first day: their dots show until the year in view has its answer. */
-  const years = keptAtom<ReadonlyMap<number, readonly DotEvent[]>>(new Map())
+  const years = keptAtom<ReadonlyMap<number, YearIndex>>(new Map())
   const showDeclined = Atom.map(settings, (now) => now.showDeclined)
   const showWorkingLocation = Atom.map(settings, (now) => now.showWorkingLocation)
 
@@ -141,7 +234,7 @@ export function createEventFeed(
     const { isVisible } = get(look)
     const declined = get(showDeclined)
     const locations = get(showWorkingLocation)
-    return (event: DotEvent): boolean =>
+    return (event: CalendarEvent): boolean =>
       isVisible(event.sourceId) && (declined || event.response !== 'declined') && (locations || !event.workingLocation)
   })
 
@@ -170,26 +263,18 @@ export function createEventFeed(
     return next.length === before.length && next.every((item, i) => item === before[i]) ? before : next
   })
 
-  const yearEvents = Atom.make((get): readonly DotEvent[] => {
+  const currentYearIndex = Atom.make((get): YearIndex | null => {
     const now = get(made)
-    if (now?.kind !== 'year') return []
-    if (covers(get(loaded)?.days, now.days)) return get(shown)
-    return (get(years).get(now.days.from) ?? []).filter(get(passes))
+    if (now?.kind !== 'year') return null
+    const cached = get(years).get(now.days.from)
+    if (cached) return cached
+    const held = get(loaded)
+    return held && covers(held.days, now.days) ? indexYear(held.events, now.days) : null
   })
 
-  const dots = Atom.make((get) => {
-    const { colorOf } = get(look)
-    // A day in the year view is too small for its events: each is a dot in its color. A working location is a
-    // label for the day, not an event.
-    return dotsByDay(
-      get(yearEvents)
-        .filter((event) => !event.workingLocation)
-        .map((event) => ({
-          start: event.start,
-          end: event.end,
-          color: drawable(event.color ?? colorOf(event.sourceId)),
-        })),
-    )
+  const dots = Atom.make((get): Map<string, string[]> => {
+    const index = get(currentYearIndex)
+    return index ? dotsFromIndex(index, get(look), get(showDeclined)) : NO_DOTS
   })
 
   /*
@@ -206,8 +291,9 @@ export function createEventFeed(
   const load = ({ from, to }: DayRange): Effect.Effect<EventsResult, RequestFailed> =>
     loadEvents(dateOf(from).toISOString(), dateOf(to).toISOString())
 
-  const keepYear = ({ from }: DayRange, { events }: EventsResult): void => {
-    registry.update(years, (now) => new Map(now).set(from, events.map(dotEvent)))
+  const keepYear = (days: DayRange, { events }: EventsResult): void => {
+    const indexed = indexYear(events, days)
+    registry.update(years, (now) => new Map(now).set(days.from, indexed))
   }
 
   const nextYear = (): DayRange | undefined => {
@@ -257,8 +343,8 @@ export function createEventFeed(
             return
           }
           Atom.batch(() => {
-            registry.set(loaded, { ...request, events: result.events })
             if (now.kind === 'year') keepYear(days, result)
+            registry.set(loaded, { ...request, events: result.events })
             onLoaded(result, dateOf(days.from), dateOf(days.to))
           })
           if (now.kind === 'year') run(loadAhead)
