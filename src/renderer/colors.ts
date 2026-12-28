@@ -14,9 +14,18 @@ export const safeColor = (color: string): string => (HEX_COLOR.test(color.trim()
 const fit = (color: string, side: 'light' | 'dark'): string =>
   `oklch(from ${safeColor(color)} clamp(var(--mc-ev-min-${side}), l, var(--mc-ev-max-${side})) c h)`
 
+const drawableCache = new Map<string, string>()
+
 /**
  * A calendar's color, made fit to draw with: its hue and strength, but never so light or so dark that it
  * is lost on the ground. A yellow shows on white and a near-black on a dark window. It is a CSS color
  * that reads the limits from the tokens, so it follows the theme and light or dark without being set again.
  */
-export const drawable = (color: string): string => `light-dark(${fit(color, 'light')}, ${fit(color, 'dark')})`
+export function drawable(color: string): string {
+  const cached = drawableCache.get(color)
+  if (cached !== undefined) return cached
+  const result = `light-dark(${fit(color, 'light')}, ${fit(color, 'dark')})`
+  if (drawableCache.size > 512) drawableCache.clear()
+  drawableCache.set(color, result)
+  return result
+}

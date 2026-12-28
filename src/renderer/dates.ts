@@ -14,51 +14,59 @@ export const clearDateFormats = (): void => formatters.clear()
 function cachedFormat(
   key: string,
   locale: string | undefined,
-  options: Intl.DateTimeFormatOptions,
+  options: () => Intl.DateTimeFormatOptions,
 ): Intl.DateTimeFormat {
   let format = formatters.get(key)
   if (!format) {
-    format = new Intl.DateTimeFormat(locale, options)
+    format = new Intl.DateTimeFormat(locale, options())
     formatters.set(key, format)
   }
   return format
 }
 
 export function formatTime(date: Date, use24Hour: boolean, locale?: string, timeZone?: string): string {
-  return cachedFormat(`time|${locale ?? ''}|${String(use24Hour)}|${timeZone ?? ''}`, locale, {
+  return cachedFormat(`time|${locale ?? ''}|${String(use24Hour)}|${timeZone ?? ''}`, locale, () => ({
     ...timeOptions(use24Hour),
     timeZone,
-  }).format(date)
+  })).format(date)
 }
 
 /** Weekday name ("Monday", "Mon" or "M"), cached so day headers do not allocate a formatter per column. */
 export function formatWeekday(date: Date, style: 'long' | 'short' | 'narrow', locale?: string): string {
-  return cachedFormat(`weekday|${locale ?? ''}|${style}`, locale, { weekday: style }).format(date)
+  return cachedFormat(`weekday|${locale ?? ''}|${style}`, locale, () => ({ weekday: style })).format(date)
 }
+
+/** Month name ("December" or "Dec"), reusing the cached formatter for the active locale and calendar. */
+export const formatMonth = (date: Date, style: 'long' | 'short' = 'long', locale?: string): string =>
+  cachedFormat(`month|${locale ?? ''}|${style}`, locale, () => ({ month: style })).format(date)
+
+/** Short month and day ("Dec 1" or "1 Dec"), reusing the cached formatter for the active locale and calendar. */
+export const formatMonthDay = (date: Date, locale?: string): string =>
+  cachedFormat(`monthday|${locale ?? ''}`, locale, () => ({ month: 'short', day: 'numeric' })).format(date)
 
 /** A day with its month and year in words, such as "24 December 2026". */
 export const formatLongDate = (date: Date, locale?: string): string =>
-  cachedFormat(`long|${locale ?? ''}`, locale, { dateStyle: 'long' }).format(date)
+  cachedFormat(`long|${locale ?? ''}`, locale, () => ({ dateStyle: 'long' })).format(date)
 
 /** Hour labels in the time grid: "08:00", or "8 AM". Zones with half-hour offsets show their minutes. */
 export function formatHour(date: Date, use24Hour: boolean, locale?: string, timeZone?: string): string {
   if (use24Hour) return formatTime(date, true, locale, timeZone)
-  const minutes = cachedFormat(`min|${timeZone ?? ''}`, 'en', { minute: 'numeric', timeZone }).format(date)
+  const minutes = cachedFormat(`min|${timeZone ?? ''}`, 'en', () => ({ minute: 'numeric', timeZone })).format(date)
   return minutes === '0'
-    ? cachedFormat(`h12|${locale ?? ''}|${timeZone ?? ''}`, locale, {
+    ? cachedFormat(`h12|${locale ?? ''}|${timeZone ?? ''}`, locale, () => ({
         hour: 'numeric',
         hourCycle: 'h12',
         timeZone,
-      }).format(date)
+      })).format(date)
     : formatTime(date, false, locale, timeZone)
 }
 
 /** A short name for a time zone at a given moment, such as "PST" or "GMT+1". */
 export function timeZoneLabel(timeZone: string, date: Date, locale?: string): string {
-  const parts = cachedFormat(`tz|${locale ?? ''}|${timeZone}`, locale, {
+  const parts = cachedFormat(`tz|${locale ?? ''}|${timeZone}`, locale, () => ({
     timeZone,
     timeZoneName: 'short',
-  }).formatToParts(date)
+  })).formatToParts(date)
   return parts.find((part) => part.type === 'timeZoneName')?.value ?? timeZone
 }
 
@@ -90,12 +98,15 @@ export function daysTouched(start: Date, end: Date): { start: string; end: strin
   return { start: localDate(start), end: localDate(after) }
 }
 
+const MIN_DST_DAY_MS = 23 * 60 * 60 * 1000
+
 /**
  * Google Calendar shows timed events of a day or longer in the all-day row, not across the time grid.
  * Returns the days such an event touches, or null for shorter events. Uses wall-clock +1 day so a
  * 23-hour spring-forward DST day still counts as a full day.
  */
 export function daySpan(start: Date, end: Date): { start: string; end: string } | null {
+  if (end.getTime() - start.getTime() < MIN_DST_DAY_MS) return null
   const nextDay = new Date(
     start.getFullYear(),
     start.getMonth(),
@@ -148,20 +159,20 @@ export function formatEventTime(
     // All-day ends are exclusive; people read the last day included.
     const start = new Date(sy, sm - 1, sd)
     const last = new Date(ey, em - 1, ed - 1)
-    const format = cachedFormat(`allday|${locale ?? ''}`, locale, {
+    const format = cachedFormat(`allday|${locale ?? ''}`, locale, () => ({
       weekday: 'short',
       month: 'short',
       day: 'numeric',
-    })
+    }))
     return last > start ? format.formatRange(start, last) : format.format(start)
   }
-  return cachedFormat(`ev|${locale ?? ''}|${String(use24Hour)}|${timeZone ?? ''}`, locale, {
+  return cachedFormat(`ev|${locale ?? ''}|${String(use24Hour)}|${timeZone ?? ''}`, locale, () => ({
     weekday: 'short',
     month: 'short',
     day: 'numeric',
     ...timeOptions(use24Hour),
     timeZone,
-  }).formatRange(new Date(event.start), new Date(event.end))
+  })).formatRange(new Date(event.start), new Date(event.end))
 }
 
 /**
