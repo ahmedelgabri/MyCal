@@ -183,6 +183,8 @@ const weekday = (day: number): { label: string; value: number } => ({
 export type ChoiceSetting =
   | 'menuBarDays'
   | 'weekStart'
+  | 'secondaryCalendar'
+  | 'hijriLanguage'
   | 'use24Hour'
   | 'dayCount'
   | 'feedRefreshMinutes'
@@ -206,6 +208,29 @@ export const CHOICES: { [K in ChoiceSetting]: ChoiceSpec<K> } = {
       value: at + 1,
     })),
     inList: true,
+  },
+  secondaryCalendar: {
+    label: 'Secondary calendar',
+    section: 'Calendar',
+    group: 'Week and time',
+    inList: true,
+    choices: [
+      { value: 'none', label: 'None' },
+      { value: 'islamic-umalqura', label: 'Hijri (Umm al-Qura)' },
+      { value: 'islamic-civil', label: 'Hijri (Civil)' },
+      { value: 'hebrew', label: 'Hebrew' },
+      { value: 'persian', label: 'Persian' },
+      { value: 'chinese', label: 'Chinese' },
+    ],
+  },
+  hijriLanguage: {
+    label: 'Hijri date language',
+    section: 'Calendar',
+    group: 'Week and time',
+    choices: [
+      { value: 'en-GB', label: 'English' },
+      { value: 'ar', label: 'العربية' },
+    ],
   },
   weekStart: { label: 'Week starts on', section: 'Calendar', group: 'Week and time', choices: [1, 0, 6].map(weekday) },
   use24Hour: {

@@ -13,7 +13,9 @@ import {
 } from 'react'
 import { flushSync } from 'react-dom'
 
+import type { SecondaryDate } from '../../shared/types'
 import { durationMs, formatLongDate, formatWeekday } from '../dates'
+import { useSecondaryDates } from '../secondary-dates'
 import { LOCAL_ZONE, type Settings } from '../settings'
 import { visibleColumns, type PanViewName } from '../views'
 import { layOutDay, SLOT_MINUTES, STEP_MINUTES } from './day-layout'
@@ -37,8 +39,6 @@ const TOP_ROOM = 7
 const OPENS_AT_MINUTES = 7.5 * 60
 /** How many bars a day shows before the rest go behind “N more”. */
 const MOST_BARS = 10
-/** The height of the row of day names, with the lines under it and under the all-day row. */
-const NAMES_ROW = 46
 /** The least height of the all-day row: its chevron needs it. */
 const LEAST_ROW = 40
 
@@ -93,6 +93,7 @@ export function TimeGrid({
   const start = columnOf(around, weekends) - REACH
   /** The column at the left edge. */
   const [first, setFirst] = useState(() => columnOf(firstDay(opens), weekends))
+  const secondary = useSecondaryDates(settings, dateOf(dayAt(first, weekends)))
   /** Quantized column width for narrow-card layout without per-card CSS size containers. */
   const [colWidth, setColWidth] = useState(0)
   // Where the grid is. The scroll position and the sizes are the browser's; these say what they mean.
@@ -170,7 +171,7 @@ export function TimeGrid({
 
   /** Syncs `--head` on demand before keyboard focus scrolls a timed event into view. */
   const syncHead = (): void => {
-    if (at.allDayHeight > 0) hoursDays.current?.style.setProperty('--head', `${NAMES_ROW + at.allDayHeight}px`)
+    if (head.current) hoursDays.current?.style.setProperty('--head', `${head.current.offsetHeight}px`)
   }
 
   /** Reads the sizes, and puts the day at the left edge there again. */
@@ -384,13 +385,21 @@ export function TimeGrid({
       <div className="nt-canvas" role="presentation">
         <SnapPoints count={2 * REACH + visible} />
         <div className="nt-head" role="rowgroup" ref={head}>
-          <div className="nt-row nt-day-header-row" role="row">
+          <div
+            className={`nt-row nt-day-header-row${settings.secondaryCalendar === 'none' ? '' : ' has-secondary'}`}
+            role="row"
+          >
             <div className="nt-axis nt-corner" role="columnheader" aria-label="Time zones" ref={corner}>
               <ZoneNames zoneColumns={zoneColumns} day={zoneDay} handlers={handlers} narrow={narrow} />
             </div>
             <div className="nt-days" role="presentation" ref={hoursDays}>
               {columns.map((column) => (
-                <DayHead key={column} {...cell(column)} />
+                <DayHead
+                  key={column}
+                  {...cell(column)}
+                  secondary={secondary(dayAt(column, weekends))}
+                  single={view === 'timeGridDay'}
+                />
               ))}
             </div>
           </div>
@@ -505,20 +514,27 @@ const SnapPoints = memo(function SnapPoints({ count }: { count: number }): JSX.E
 
 const currentDate = (isToday: boolean): 'date' | undefined => (isToday ? 'date' : undefined)
 
-const DayHead = memo(function DayHead({ index, day, isToday }: ColumnProps): JSX.Element {
+const DayHead = memo(function DayHead({
+  index,
+  day,
+  isToday,
+  secondary,
+  single,
+}: ColumnProps & { secondary: SecondaryDate | undefined; single: boolean }): JSX.Element {
   const date = dateOf(day)
   return (
     <div
       className="nt-column nt-day-header"
       role="columnheader"
       data-date={dayText(day)}
-      aria-label={formatLongDate(date)}
+      aria-label={secondary ? `${formatLongDate(date)}, ${secondary.full}` : formatLongDate(date)}
       style={cssVars({ '--i': index })}
     >
       <div className="dh-weekday">{formatWeekday(date, 'short')}</div>
       <div className={`dh-date${isToday ? ' is-today' : ''}`} data-day-number aria-current={currentDate(isToday)}>
         {date.getDate()}
       </div>
+      {secondary && <bdi className="secondary-date">{single ? secondary.full : secondary.day}</bdi>}
     </div>
   )
 })

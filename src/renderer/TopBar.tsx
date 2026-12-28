@@ -4,6 +4,7 @@ import { memo, type JSX } from 'react'
 
 import { TopBar as TopBarView } from './kit/window/TopBar'
 import type { ShownDates, TopBarProps as ViewProps } from './kit/window/TopBar'
+import { secondaryTitle, useSecondaryDates } from './secondary-dates'
 import type { SettingsStore } from './settings'
 
 export type { ShownDates } from './kit/window/TopBar'
@@ -16,10 +17,14 @@ export interface TopBarProps extends Pick<ViewProps, 'onToday' | 'onPrevious' | 
 
 /** The top bar with what the atoms hold. */
 export const TopBar = memo(function TopBar({ dates, settings, narrow, ...on }: TopBarProps): JSX.Element {
-  const { showWeekNumbers, shortcuts, dayCount } = useAtomValue(settings.state)
+  const all = useAtomValue(settings.state)
+  const { showWeekNumbers, shortcuts, dayCount } = all
+  const shown = useAtomValue(dates)
+  const secondary = useSecondaryDates(all, shown?.type === 'multiMonthYear' ? undefined : shown?.current)
   return (
     <TopBarView
-      shown={useAtomValue(dates)}
+      shown={shown}
+      secondary={secondaryTitle(shown, secondary)}
       showWeekNumbers={showWeekNumbers}
       shortcuts={shortcuts}
       dayCount={dayCount}

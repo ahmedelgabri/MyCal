@@ -651,6 +651,69 @@
   border-bottom: 1px solid var(--line);
 }
 
+.secondary-date {
+  color: var(--mc-text-2);
+  font: 400 12px/16px var(--mc-font);
+  letter-spacing: normal;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+[data-hijri-language='ar'] .secondary-date {
+  font: 400 14px/16px system-ui;
+}
+
+.mini-head.has-secondary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  padding-inline: 4px;
+}
+
+.mini-head.has-secondary strong {
+  font-weight: 600;
+}
+
+.mini .secondary-date {
+  justify-self: end;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.title:has(.secondary-date) {
+  line-height: 1.15;
+}
+
+.title .secondary-date {
+  display: block;
+  text-align: left;
+}
+
+.nt-day-header-row.has-secondary {
+  height: 60px;
+}
+
+.has-secondary .nt-day-header {
+  flex-wrap: wrap;
+  row-gap: 2px;
+  padding: 7px 0;
+}
+
+.nt-day-header .secondary-date {
+  flex-basis: 100%;
+  text-align: center;
+}
+
+.nt-month-cell .secondary-date {
+  margin-left: auto;
+  padding-right: 8px;
+}
+
+.nt-month-cell:not(.is-today) .nt-day-top:has(.secondary-date) .nt-day-number {
+  color: var(--mc-text);
+  font-weight: 600;
+}
+
 .nt-corner {
   display: flex;
   align-items: flex-end;

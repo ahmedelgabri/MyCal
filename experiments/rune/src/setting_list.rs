@@ -8,6 +8,7 @@ use rune::Icon;
 use crate::icons;
 use crate::language;
 use crate::prefs::{Animations, AppIcon, Appearance, Feel, Settings, Side, SidebarMode, ThemeName};
+use crate::secondary::{Calendar, Language};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Section {
@@ -207,6 +208,16 @@ choices! {
         "dayCount", At::Calendar, "Week and time", "Days in the days view",
         "Keys 2 to 6 change it while you look at the calendar.",
     ), ["2 days" => 2, "3 days" => 3, "4 days" => 4, "5 days" => 5, "6 days" => 6];
+    SECONDARY = secondary_calendar, true, Spec::new(
+        "secondaryCalendar", At::Calendar, "Week and time", "Secondary calendar", "",
+    ), [
+        "None" => Calendar::None, "Hijri (Umm al-Qura)" => Calendar::UmmAlQura,
+        "Hijri (Civil)" => Calendar::Civil, "Hebrew" => Calendar::Hebrew,
+        "Persian" => Calendar::Persian, "Chinese" => Calendar::Chinese,
+    ];
+    HIJRI_LANGUAGE = hijri_language, false, Spec::new(
+        "hijriLanguage", At::Calendar, "Week and time", "Hijri date language", "",
+    ), ["English" => Language::English, "العربية" => Language::Arabic];
     FEED_REFRESH = feed_refresh_minutes, true, Spec::new(
         "feedRefreshMinutes", At::Events, "Calendars from links", "Fetch every", "",
     ).as_command("Fetch calendars from links every"), [

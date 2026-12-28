@@ -227,6 +227,14 @@ fn cell(s: &State, t: &Theme, m: &Measures, day: NaiveDate, at: usize) -> El {
     };
     cell.child(el().size(edge, m.week - 1.0).fill(t.line))
         .child(number(s, t, m, day, today).ml(edge))
+        .children(s.prefs.settings.secondary(day).map(|date| {
+            let left = if day.day() == 1 { 48.0 } else { 30.0 };
+            row()
+                .absolute(left, if m.tight { 3.0 } else { 8.0 })
+                .w((m.day - left - 6.0).max(0.0))
+                .justify_end()
+                .child(s.prefs.settings.secondary_label(t, date.day))
+        }))
 }
 
 fn number(s: &State, t: &Theme, m: &Measures, day: NaiveDate, today: bool) -> El {
@@ -259,7 +267,9 @@ fn number(s: &State, t: &Theme, m: &Measures, day: NaiveDate, today: bool) -> El
         features: "",
         ..t.display(size)
     });
-    let color = if day.month() == s.grid.focus().month() {
+    let color = if s.prefs.settings.secondary_calendar != crate::secondary::Calendar::None {
+        t.text
+    } else if day.month() == s.grid.focus().month() {
         t.text_2
     } else {
         t.text_3

@@ -12,6 +12,7 @@ use serde_json::{Map, Value};
 
 use crate::keys::Action;
 use crate::model::{Event, Reply};
+use crate::secondary::{Calendar, Language};
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -130,6 +131,8 @@ pub struct Settings {
     pub use_24_hour: bool,
     pub show_weekends: bool,
     pub show_week_numbers: bool,
+    pub secondary_calendar: Calendar,
+    pub hijri_language: Language,
     pub shade_working_hours: bool,
     pub work_start: String,
     pub work_end: String,
@@ -173,6 +176,8 @@ impl Default for Settings {
             use_24_hour: true,
             show_weekends: true,
             show_week_numbers: true,
+            secondary_calendar: Calendar::None,
+            hijri_language: Language::English,
             shade_working_hours: true,
             work_start: "09:00".into(),
             work_end: "18:00".into(),

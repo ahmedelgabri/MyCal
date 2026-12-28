@@ -211,30 +211,59 @@ const MONTH_ROW: f32 = 26.0;
 /// The month in the sidebar: today is marked, and so are the days the calendar shows.
 fn month(s: &State, t: &Theme) -> El {
     let settings = &s.prefs.settings;
-    let shown = s
-        .month
-        .unwrap_or_else(|| dates::month_start(s.grid.focus()));
-    let title = row()
-        .items_center()
-        .child(
-            text(language::day(shown, language::MONTH))
-                .font(rune::tok::TextStyle {
-                    weight: 600.0,
-                    ..t.display(13.0)
-                })
-                .color(t.text),
-        )
-        .child(
-            text(format!(" {}", shown.year()))
-                .font(rune::tok::TextStyle {
-                    weight: 400.0,
-                    ..t.display(13.0)
-                })
-                .color(t.text_2),
-        );
+    let (first, after) = s.grid.in_view();
+    let picked = if (first..after).contains(&s.picked) {
+        s.picked
+    } else {
+        s.grid.focus()
+    };
+    let secondary = settings.secondary(picked);
+    let highlighted = if secondary.is_some() {
+        let start = dates::start_of_week(picked, settings.week_start);
+        start..dates::add(start, 7)
+    } else if s.grid.view.has_hours() {
+        first..after
+    } else {
+        first..first
+    };
+    let shown = if secondary.is_some() {
+        dates::month_start(picked)
+    } else {
+        s.month
+            .unwrap_or_else(|| dates::month_start(s.grid.focus()))
+    };
+    let title = if secondary.is_some() {
+        words(t, shown.year().to_string(), 13.0, 600.0, t.text).w((ROOM - 56.0) / 2.0)
+    } else {
+        row()
+            .items_center()
+            .child(
+                text(language::day(shown, language::MONTH))
+                    .font(rune::tok::TextStyle {
+                        weight: 600.0,
+                        ..t.display(13.0)
+                    })
+                    .color(t.text),
+            )
+            .child(
+                text(format!(" {}", shown.year()))
+                    .font(rune::tok::TextStyle {
+                        weight: 400.0,
+                        ..t.display(13.0)
+                    })
+                    .color(t.text_2),
+            )
+    };
     let step = |key: &'static str, name: &'static str, sign, by: i32| {
-        pressable(t, key, name, move |s, _| {
-            s.month = Some(dates::add_months(shown, by))
+        let select = secondary.is_some();
+        pressable(t, key, name, move |s, tx| {
+            let next = dates::add_months(shown, by);
+            if select {
+                let last = dates::add(dates::add_months(next, 1), -1);
+                s.go_to(dates::add(next, i64::from(picked.day() - 1)).min(last), tx);
+            } else {
+                s.month = Some(next);
+            }
         })
         .size(22.0, 22.0)
         .center()
@@ -243,20 +272,40 @@ fn month(s: &State, t: &Theme) -> El {
         .child(icon(sign, 13.0).color(t.text_2))
     };
     let head = row()
-        .h(28.0)
+        .h(22.0)
+        .items_center()
+        .child(title)
+        .children(secondary.is_none().then(|| el().grow(1.0)))
+        .child(step("previous-month", "Previous month", &icons::BACK, -1))
+        .child(step("next-month", "Next month", &icons::FORWARD, 1))
+        .children(secondary.as_ref().map(|date| {
+            row()
+                .grow(1.0)
+                .justify_end()
+                .child(settings.secondary_label(t, date.year.clone()))
+        }));
+    let header = col()
         .pl(6.0)
         .pr(4.0)
         .pb(6.0)
-        .items_center()
-        .child(title)
-        .child(el().grow(1.0))
-        .child(step("previous-month", "Previous month", &icons::BACK, -1))
-        .child(step("next-month", "Next month", &icons::FORWARD, 1));
+        .child(head)
+        .children(secondary.map(|date| {
+            row()
+                .items_center()
+                .child(words(
+                    t,
+                    language::day(picked, language::DAY),
+                    13.0,
+                    500.0,
+                    t.text,
+                ))
+                .child(el().grow(1.0))
+                .child(settings.secondary_label(t, date.month_day))
+        }));
     let weeks = settings.show_week_numbers;
     let side = if weeks { 22.0 } else { 0.0 };
     let width = (ROOM - side) / 7.0;
     let days: Vec<NaiveDate> = dates::month_grid(shown, settings.week_start).collect();
-    let (first, after) = s.grid.in_view();
     let mut cells = el().size(ROOM, 190.0);
     cells = cells.children(days[..7].iter().enumerate().map(|(at, day)| {
         let letter = language::narrow_weekday(*day);
@@ -307,7 +356,7 @@ fn month(s: &State, t: &Theme) -> El {
             )
             .absolute(side + at as f32 * width, top)
             .size(width, MONTH_ROW);
-            let cell = if s.grid.view.has_hours() && day >= first && day < after {
+            let cell = if highlighted.contains(&day) {
                 cell.fill(t.hover)
             } else {
                 cell
@@ -350,7 +399,7 @@ fn month(s: &State, t: &Theme) -> El {
         .key("month")
         .role("region")
         .label("Month overview")
-        .child(head)
+        .child(header)
         .child(cells)
 }
 

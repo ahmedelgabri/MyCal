@@ -12,6 +12,7 @@
 #import <CoreLocation/CoreLocation.h>
 #import <MapKit/MapKit.h>
 #include <node_api.h>
+#import "../secondary-dates.h"
 
 static NSString *StatusName(CLAuthorizationStatus status) {
   switch (status) {
@@ -250,8 +251,29 @@ static napi_value Read(napi_env env, napi_callback_info info) { return Start(env
 
 static napi_value Locate(napi_env env, napi_callback_info info) { return Start(env, info, ModeAsk); }
 
+static napi_value SecondaryDates(napi_env env, napi_callback_info info) {
+  size_t count = 3;
+  napi_value args[3], result;
+  napi_get_cb_info(env, info, &count, args, NULL, NULL);
+  char calendar[32], language[16];
+  int32_t first;
+  if (count != 3 || napi_get_value_string_utf8(env, args[0], calendar, sizeof calendar, NULL) != napi_ok ||
+      napi_get_value_string_utf8(env, args[1], language, sizeof language, NULL) != napi_ok ||
+      napi_get_value_int32(env, args[2], &first) != napi_ok) {
+    napi_throw_type_error(env, NULL, "Expected calendar, language and first day");
+    return NULL;
+  }
+  @autoreleasepool {
+    NSString *json = MCSecondaryDates(@(calendar), @(language), first);
+    napi_create_string_utf8(env, json.UTF8String, NAPI_AUTO_LENGTH, &result);
+  }
+  return result;
+}
+
 NAPI_MODULE_INIT() {
   napi_value fn;
+  napi_create_function(env, "secondaryDates", NAPI_AUTO_LENGTH, SecondaryDates, NULL, &fn);
+  napi_set_named_property(env, exports, "secondaryDates", fn);
   napi_create_function(env, "status", NAPI_AUTO_LENGTH, Status, NULL, &fn);
   napi_set_named_property(env, exports, "status", fn);
   napi_create_function(env, "read", NAPI_AUTO_LENGTH, Read, NULL, &fn);

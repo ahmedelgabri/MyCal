@@ -1,7 +1,8 @@
 import { Fragment, useLayoutEffect, useRef, useState } from 'react'
 import type { JSX } from 'react'
 
-import { addDays, dayStep, isoWeek, monthGrid, sameDay } from '../../dates'
+import type { SecondaryDate } from '../../../shared/types'
+import { addDays, dayStep, formatMonthDay, isoWeek, monthGrid, sameDay } from '../../dates'
 
 /** A row's ISO week, from its Thursday, so Sunday-first rows get the week most of their days belong to. */
 const weekNumber = (week: Date[]): number => isoWeek(week.find((d) => d.getDay() === 4) ?? week[0] ?? new Date())
@@ -15,6 +16,7 @@ const Chevron = ({ d }: { d: string }): JSX.Element => (
 /** A small month to jump from: today is marked, and so are the days the calendar shows. */
 export function MiniMonth({
   month,
+  secondary,
   highlighted,
   weekStart,
   showWeekNumbers,
@@ -24,6 +26,7 @@ export function MiniMonth({
 }: {
   /** Any day of the month to show. */
   month: Date
+  secondary?: SecondaryDate | undefined
   /** The days in view in the calendar, from `start` up to but not `end`. */
   highlighted: { start: Date; end: Date } | null
   /** The first day of a week, 0 for Sunday as in Date.getDay(). */
@@ -46,14 +49,23 @@ export function MiniMonth({
     pending.current = false
   }, [cursor])
   const step = (by: number) => (): void => {
-    onMonth(new Date(month.getFullYear(), month.getMonth() + by, 1))
+    const next = new Date(month.getFullYear(), month.getMonth() + by, 1)
+    if (secondary) {
+      const last = new Date(next.getFullYear(), next.getMonth() + 1, 0).getDate()
+      next.setDate(Math.min(month.getDate(), last))
+      onPick(next)
+    } else onMonth(next)
   }
   return (
     <>
-      <div className="mini-head">
-        <span className="mini-title">
-          <strong>{month.toLocaleDateString(undefined, { month: 'long' })}</strong> {month.getFullYear()}
-        </span>
+      <div className={secondary ? 'mini-head has-secondary' : 'mini-head'}>
+        {secondary ? (
+          <strong>{month.getFullYear()}</strong>
+        ) : (
+          <span className="mini-title">
+            <strong>{month.toLocaleDateString(undefined, { month: 'long' })}</strong> {month.getFullYear()}
+          </span>
+        )}
         <span className="mini-nav">
           <button type="button" className="icon small" aria-label="Previous month" onClick={step(-1)}>
             <Chevron d="M10 3 5 8l5 5" />
@@ -62,6 +74,15 @@ export function MiniMonth({
             <Chevron d="m6 3 5 5-5 5" />
           </button>
         </span>
+        {secondary && (
+          <>
+            <bdi className="secondary-date">{secondary.year}</bdi>
+            <output className="col-span-full flex items-center justify-between gap-2">
+              <span className="shrink-0 font-medium">{formatMonthDay(month)}</span>
+              <bdi className="secondary-date">{secondary.monthDay}</bdi>
+            </output>
+          </>
+        )}
       </div>
       <div className={`mini-grid${showWeekNumbers ? ' has-weeks' : ''}`}>
         {showWeekNumbers && <span className="mini-weekday" />}

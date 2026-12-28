@@ -22,7 +22,7 @@ import {
   type GoogleProjectLine,
   type SettingsActions,
 } from '../../setting-list'
-import type { Settings } from '../../settings'
+import { isHijri, type Settings } from '../../settings'
 import { displayKey, keyFromEvent, resolveShortcuts, SHORTCUTS, type ShortcutAction } from '../../shortcut-keys'
 import { IconPicker } from '../AppIcon'
 import { Button, buttonClass } from '../Button'
@@ -477,6 +477,8 @@ export function SettingsForm({
             <Choice {...all} name="dayCount" />
             <Toggle {...all} name="showWeekends" />
             <Toggle {...all} name="showWeekNumbers" />
+            <Choice {...all} name="secondaryCalendar" />
+            {isHijri(all.settings) && <Choice {...all} name="hijriLanguage" />}
           </SettingGroup>
           <SettingGroup title="Working hours" lead="Time outside them is shaded in the day and week views.">
             <Toggle {...all} name="shadeWorkingHours" />

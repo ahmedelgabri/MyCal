@@ -20,6 +20,11 @@ extern "C" {
     fn calendar_substitutions(flipped: i32) -> i32;
     fn calendar_language(languages: *const c_char) -> *mut c_char;
     fn calendar_first_weekday() -> i32;
+    fn calendar_secondary_dates(
+        kind: *const c_char,
+        language: *const c_char,
+        first: i32,
+    ) -> *mut c_char;
     fn calendar_words(
         language: *const c_char,
         template: *const c_char,
@@ -176,6 +181,33 @@ pub fn first_weekday() -> u32 {
     unsafe { calendar_first_weekday() }.unsigned_abs() % 7
 }
 
+#[derive(Clone, Debug, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SecondaryDate {
+    pub day: String,
+    pub month_day: String,
+    pub month: String,
+    pub year: String,
+    pub full: String,
+}
+
+/// A block of civil days beginning at `first` (days since 1970-01-01).
+pub fn secondary_dates(
+    kind: &str,
+    language: &str,
+    first: i32,
+) -> serde_json::Result<Vec<SecondaryDate>> {
+    let [kind, language] = [kind, language].map(|s| CString::new(s).unwrap_or_default());
+    let json = unsafe {
+        taken(calendar_secondary_dates(
+            kind.as_ptr(),
+            language.as_ptr(),
+            first,
+        ))
+    };
+    serde_json::from_str(&json)
+}
+
 /// A date, or a range up to `end`, in the words of a language and with the parts of an ICU template. The
 /// times are seconds since 1970.
 pub fn words(language: &str, template: &str, zone: &str, start: i64, end: Option<i64>) -> String {
@@ -190,6 +222,25 @@ pub fn words(language: &str, template: &str, zone: &str, start: i64, end: Option
             start as f64,
             end,
         ))
+    }
+}
+
+#[test]
+fn secondary_dates_follow_the_chosen_calendar_and_language() {
+    // 11 November 2026 starts Jumada II in Umm al-Qura, a day before Civil.
+    let umm = secondary_dates("islamic-umalqura", "en-GB", 20768).unwrap();
+    let civil = secondary_dates("islamic-civil", "ar", 20768).unwrap();
+    assert_eq!(umm.len(), 128);
+    assert_eq!(umm[0].day, umm[0].month_day);
+    assert_eq!(umm[0].year, "1448 AH");
+    assert_eq!(umm[1].day, "2");
+    assert_eq!(civil[0].day, "٣٠");
+    assert_eq!(civil[1].day, civil[1].month_day);
+    assert!(civil[1].year.contains("١٤٤٨"));
+    for kind in ["persian", "hebrew", "chinese"] {
+        let dates = secondary_dates(kind, "ar", 20768).unwrap();
+        assert_eq!(dates.len(), 128);
+        assert!(dates.iter().all(|d| !d.full.is_empty()));
     }
 }
 

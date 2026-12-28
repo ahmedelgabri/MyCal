@@ -39,6 +39,7 @@ export const channels = {
   searchRooms: 'rooms:search',
   requestMacContacts: 'contacts:request-mac',
   macPlace: 'mac:place',
+  secondaryDates: 'mac:secondary-dates',
   openLocationPrivacySettings: 'mac:open-location-settings',
   moveEvent: 'events:move',
   setWorkingLocation: 'events:set-working-location',

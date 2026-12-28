@@ -169,6 +169,12 @@ impl Backend {
                 "requestMacContacts" => {
                     self.mac.read(&["contacts-request"]).await?;
                 }
+                "secondaryDates" => {
+                    let start = i32::try_from(args[2].as_i64().context("Expected first day")?)?;
+                    let dates = crate::native::secondary_dates(string(0)?, string(1)?, start)?;
+                    ensure!(!dates.is_empty(), "Invalid calendar or date");
+                    return Ok(json!(dates));
+                }
                 "macPlace" => {
                     let ask = flag(0)?;
                     if self.testing {

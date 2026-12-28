@@ -4,6 +4,11 @@ import { CommandCalendarSchema, type CommandCalendar, type CommandLineStatus } f
 import type { SentError } from './errors'
 import {
   BlockModeSchema,
+  SecondaryCalendarSchema,
+  HijriLanguageSchema,
+  type SecondaryCalendar,
+  type HijriLanguage,
+  type SecondaryDate,
   EditScopeSchema,
   EventChangeSchema,
   EventFieldsSchema,
@@ -141,6 +146,7 @@ export interface CalendarApi {
    * time; without, the place is read only when the user allowed it before.
    */
   macPlace(ask: boolean): Promise<MacPlace>
+  secondaryDates(kind: SecondaryCalendar, language: HijriLanguage, first: number): Promise<readonly SecondaryDate[]>
   openLocationPrivacySettings(): Promise<void>
   /** People whose name or address has the text, to suggest as guests. */
   searchContacts(text: string): Promise<Contact[]>
@@ -320,6 +326,11 @@ export const REQUEST_ARGS: { [K in Request]: Schema.Decoder<Parameters<CalendarA
   repeatOf: args(EventKeySchema, Text),
   requestMacContacts: args(),
   macPlace: args(Flag),
+  secondaryDates: args(
+    SecondaryCalendarSchema,
+    HijriLanguageSchema,
+    Count.check(Schema.isInt(), Schema.isBetween({ minimum: -1000000, maximum: 3000000 })),
+  ),
   openLocationPrivacySettings: args(),
   searchContacts: args(Text),
   searchPeople: args(Text),

@@ -1,7 +1,7 @@
 import { Option, Schema } from 'effect'
 import type { Atom } from 'effect/reactivity'
 
-import { MenuBarDaysSchema } from '../shared/types'
+import { HijriLanguageSchema, MenuBarDaysSchema, SecondaryCalendarSchema } from '../shared/types'
 import { keptAtom, registry } from './registry'
 import { SHORTCUT_ACTIONS } from './shortcut-keys'
 import { readJsonSetting, writeSetting } from './storage'
@@ -84,6 +84,8 @@ const SettingsSchema = Schema.Struct({
   use24Hour: Schema.Boolean,
   showWeekends: Schema.Boolean,
   showWeekNumbers: Schema.Boolean,
+  secondaryCalendar: Schema.Union([Schema.Literal('none'), SecondaryCalendarSchema]),
+  hijriLanguage: HijriLanguageSchema,
   /** Shades time outside working hours, Monday to Friday. Times are `HH:MM`. */
   shadeWorkingHours: Schema.Boolean,
   workStart: Schema.String,
@@ -108,6 +110,8 @@ const SettingsSchema = Schema.Struct({
   revealSidebarAtEdge: Schema.Boolean,
 })
 export type Settings = typeof SettingsSchema.Type
+
+export const isHijri = (settings: Settings): boolean => settings.secondaryCalendar.startsWith('islamic-')
 
 export const SIDEBAR_MODES: { label: string; value: Settings['sidebarMode'] }[] = [
   { label: 'Calendars', value: 'calendars' },
@@ -139,6 +143,8 @@ export const DEFAULT_SETTINGS: Settings = {
   use24Hour: true,
   showWeekends: true,
   showWeekNumbers: true,
+  secondaryCalendar: 'none',
+  hijriLanguage: 'en-GB',
   shadeWorkingHours: true,
   workStart: '09:00',
   workEnd: '18:00',

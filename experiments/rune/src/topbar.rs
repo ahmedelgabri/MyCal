@@ -1,7 +1,7 @@
 //! The line over the calendar: the month in view, and the buttons that move it and pick the view.
 
 use rune::tok::TextStyle;
-use rune::{ColorSpan, El, el, icon, row, text};
+use rune::{ColorSpan, El, col, el, icon, row, text};
 
 use crate::grid::{View, title};
 use crate::icons;
@@ -70,8 +70,10 @@ fn heading(s: &State, t: &Theme, width: f32) -> El {
         ..t.display(size)
     };
     let (month, year) = title(s.grid.focus(), narrow);
+    let secondary = settings.secondary_title(&s.grid);
+    let height = HEIGHT - 1.0 - if secondary.is_some() { 16.0 } else { 0.0 };
     let mut line = row()
-        .h(HEIGHT - 1.0)
+        .h(height)
         .items_center()
         .role("heading")
         .label(format!("{month} {year}"));
@@ -93,7 +95,7 @@ fn heading(s: &State, t: &Theme, width: f32) -> El {
         // The badge is as high as its letters, and stands two points over the line of the month.
         let (ascent, descent) = t.letters(&small);
         let month = t.display(size);
-        let top = baseline(month, (HEIGHT - 1.0 - month.line_height) / 2.0) - 4.0 - ascent;
+        let top = baseline(month, (height - month.line_height) / 2.0) - 4.0 - ascent;
         // One text, so that its letters stand as near each other as in one word.
         let week = text(format!("Week {}", s.grid.week_number()))
             .font(t.snug(small))
@@ -108,9 +110,16 @@ fn heading(s: &State, t: &Theme, width: f32) -> El {
             .radius(t.r_s)
             .box_shadow(ring_inside(1.0, t.line))
             .child(week);
-        line = line.child(row().h(HEIGHT - 1.0).items_start().child(badge));
+        line = line.child(row().h(height).items_start().child(badge));
     }
-    line
+    match secondary {
+        Some(label) => col()
+            .shrink()
+            .min_w(0.0)
+            .child(line)
+            .child(settings.secondary_label(t, label)),
+        None => line,
+    }
 }
 
 fn controls(s: &State, t: &Theme, width: f32) -> El {

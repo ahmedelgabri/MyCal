@@ -15,7 +15,7 @@ import {
   type SettingsStart,
   type ToggleSetting,
 } from './setting-list'
-import type { Settings } from './settings'
+import { isHijri, type Settings } from './settings'
 import { displayKey, resolveShortcuts, SHORTCUTS } from './shortcut-keys'
 
 export interface SettingCommandsContext {
@@ -82,25 +82,27 @@ function toggleCommands(context: SettingCommandsContext): Command[] {
 }
 
 function choiceCommands({ settings, change, openSettings }: SettingCommandsContext): Command[] {
-  return (Object.keys(CHOICES) as ChoiceSetting[]).map((name) => {
-    const spec: AnyChoiceSpec = CHOICES[name]
-    const now = spec.choices.find((choice) => choice.value === settings[name])
-    return setting(name, spec.command ?? spec.label, wordsOf(spec), {
-      ...(now === undefined ? {} : { hint: now.label }),
-      // The command menu lists the values instead; anywhere else, Settings shows them.
-      run: () => {
-        openSettings({ section: spec.section })
-      },
-      values: spec.choices.map((choice) => ({
-        id: String(choice.value),
-        label: choice.label,
-        current: choice === now,
+  return (Object.keys(CHOICES) as ChoiceSetting[])
+    .filter((name) => name !== 'hijriLanguage' || isHijri(settings))
+    .map((name) => {
+      const spec: AnyChoiceSpec = CHOICES[name]
+      const now = spec.choices.find((choice) => choice.value === settings[name])
+      return setting(name, spec.command ?? spec.label, wordsOf(spec), {
+        ...(now === undefined ? {} : { hint: now.label }),
+        // The command menu lists the values instead; anywhere else, Settings shows them.
         run: () => {
-          change({ [name]: choice.value })
+          openSettings({ section: spec.section })
         },
-      })),
+        values: spec.choices.map((choice) => ({
+          id: String(choice.value),
+          label: choice.label,
+          current: choice === now,
+          run: () => {
+            change({ [name]: choice.value })
+          },
+        })),
+      })
     })
-  })
 }
 
 /** Settings that take a time, a key or text: they open Settings at their field. */

@@ -40,7 +40,7 @@ fi
 # A Node-API module, so one build loads in any Electron version. Its headers come with Node.
 src="$root/native/location/location.m"
 out="$bin/location.node"
-if [[ ! -f "$out" || "$src" -nt "$out" ]]; then
+if [[ ! -f "$out" || "$src" -nt "$out" || "$root/native/secondary-dates.h" -nt "$out" ]]; then
   headers="$(node -p "require('node:path').join(process.execPath, '..', '..', 'include', 'node')")"
   xcrun clang -O2 -fobjc-arc \
     -target arm64-apple-macos14.0 \

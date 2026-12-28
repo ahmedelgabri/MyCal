@@ -18,7 +18,7 @@ import { useMenuPointer } from './menu-pointer'
 import { MiniMonth, type MiniMonthState } from './MiniMonth'
 import { Popups } from './popup'
 import { registry } from './registry'
-import { localZone, type Settings, type SettingsStore } from './settings'
+import { isHijri, localZone, type Settings, type SettingsStore } from './settings'
 import { useShortcuts, type ShortcutDeps } from './shortcuts'
 import { needsSchedule, SidebarSchedule, type ScheduleProps } from './SidebarSchedule'
 import { SignedOutBanner } from './SignedOutBanner'
@@ -280,7 +280,7 @@ export function App(props: Props): JSX.Element {
 
   return (
     <>
-      <div className={classes.join(' ')} id="app">
+      <div className={classes.join(' ')} id="app" data-hijri-language={isHijri(all) ? all.hijriLanguage : undefined}>
         {all.sky && <LiveSky realSun={all.realSun} sunPlace={all.sunPlace} />}
         <aside
           className="sidebar"

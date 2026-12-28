@@ -14,6 +14,7 @@ import {
 import { flushSync } from 'react-dom'
 
 import { formatMonthDay, formatWeekday, isoWeek } from '../dates'
+import { useSecondaryDates, type SecondaryDates } from '../secondary-dates'
 import { dateOf, dayOf, dayText, isWeekendDay, WEEK, weekOf } from './days'
 import { createGroups, inOrder, type Draft, type DrawnEvent } from './drawn'
 import { DayBar, DayLine, isLine } from './EventCard'
@@ -166,6 +167,7 @@ export function MonthGrid({ ref, opens, settings, items, draft, report, onMore }
   const renderFrom = Math.max(0, isFar ? first : Math.min(near - AHEAD, first))
   const renderTo = Math.min(TOTAL_ROWS, isFar ? first + ROWS + 1 : Math.max(near + ROWS + AHEAD + 1, first + ROWS + 1))
   const draftKey = draft?.item?.key
+  const secondary = useSecondaryDates(settings, monthOf(top))
   const currentMonthPrefix = dayText(top + (ROWS * WEEK) / 2).slice(0, 7)
 
   const renderedWeeks: JSX.Element[] = []
@@ -179,6 +181,7 @@ export function MonthGrid({ ref, opens, settings, items, draft, report, onMore }
         week={week}
         weekends={weekends}
         showNumber={showWeekNumbers}
+        secondary={secondary}
         items={events}
         draft={isDrawn ? draft : null}
         originKey={draftKey !== undefined && events.some((item) => item.key === draftKey) ? draftKey : undefined}
@@ -242,6 +245,7 @@ const WeekRow = memo(function WeekRow({
   week,
   weekends,
   showNumber,
+  secondary,
   items,
   draft,
   originKey,
@@ -254,6 +258,7 @@ const WeekRow = memo(function WeekRow({
   week: number
   weekends: boolean
   showNumber: boolean
+  secondary: SecondaryDates
   items: readonly DrawnEvent[]
   draft: Draft | null
   originKey: string | undefined
@@ -336,6 +341,7 @@ const WeekRow = memo(function WeekRow({
       {showNumber && <div className="nt-week-number">{weekNumber}</div>}
       {days.map((day, column) => {
         const date = dateOf(day)
+        const alternate = secondary(day)
         const hidden = fitted.hidden.get(column)
         return (
           <div
@@ -347,6 +353,11 @@ const WeekRow = memo(function WeekRow({
           >
             <div className="nt-day-top">
               <div className="nt-day-number">{date.getDate() === 1 ? formatMonthDay(date) : date.getDate()}</div>
+              {alternate && (
+                <bdi className="secondary-date" title={alternate.full}>
+                  {alternate.day}
+                </bdi>
+              )}
             </div>
             <div className="nt-day-events">
               {startingIn[column]?.map(bar)}

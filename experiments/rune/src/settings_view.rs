@@ -594,18 +594,19 @@ fn groups(s: &State, t: &Theme, opened: &Opened, width: f32) -> Vec<El> {
                 .child(start)
                 .child(to)
                 .child(end);
+            let mut week = vec![
+                choice(&list::WEEK_START),
+                choice(&list::TIME_FORMAT),
+                choice(&list::DAY_COUNT),
+                toggle(&list::SHOW_WEEKENDS),
+                toggle(&list::SHOW_WEEK_NUMBERS),
+                choice(&list::SECONDARY),
+            ];
+            if settings.secondary_calendar.hijri() {
+                week.push(choice(&list::HIJRI_LANGUAGE));
+            }
             vec![
-                section(
-                    "Week and time",
-                    "These apply to every view.",
-                    vec![
-                        choice(&list::WEEK_START),
-                        choice(&list::TIME_FORMAT),
-                        choice(&list::DAY_COUNT),
-                        toggle(&list::SHOW_WEEKENDS),
-                        toggle(&list::SHOW_WEEK_NUMBERS),
-                    ],
-                ),
+                section("Week and time", "These apply to every view.", week),
                 section(
                     "Working hours",
                     "Time outside them is shaded in the day and week views.",

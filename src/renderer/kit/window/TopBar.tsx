@@ -77,6 +77,7 @@ export interface ShownDates {
 export interface TopBarProps {
   /** The dates in view; null until the calendar has drawn. */
   shown: ShownDates | null
+  secondary?: string | undefined
   showWeekNumbers: boolean
   /** The keys the user gave to actions, for the hints on the buttons. */
   shortcuts: Partial<Record<ShortcutAction, string>>
@@ -103,6 +104,7 @@ const VIEWS: { view: ViewName; label: string }[] = [
 /** The line above the calendar: the month in view, and the buttons that move it and pick the view. */
 export function TopBar({
   shown,
+  secondary,
   showWeekNumbers,
   shortcuts,
   dayCount,
@@ -141,6 +143,7 @@ export function TopBar({
             )}
           </>
         )}
+        {secondary !== undefined && <bdi className="secondary-date">{secondary}</bdi>}
       </Heading>
       <div className="controls">
         <div className="nav">

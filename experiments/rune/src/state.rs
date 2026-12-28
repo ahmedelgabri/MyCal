@@ -145,6 +145,8 @@ pub struct State {
     pub still: bool,
     /// The month in the sidebar, once the user left the one of the calendar.
     pub month: Option<NaiveDate>,
+    /// A week or month can start before the day picked in the sidebar.
+    pub picked: NaiveDate,
     pub people: People,
     /// Where a dragged group or calendar would land in the sidebar: over or under this one.
     pub landing: Option<(String, bool)>,
@@ -242,6 +244,7 @@ impl State {
             zone: dates::local_zone(),
             still: still.is_some(),
             month: None,
+            picked: now.date(),
             people: People::default(),
             landing: None,
             toast: None,
@@ -762,6 +765,7 @@ impl State {
     /// Shows a day: in its week, month or year, or from it on in the views of a few days.
     pub fn go_to(&mut self, day: NaiveDate, tx: &mut Tx) {
         self.month = None;
+        self.picked = day;
         self.grid.place(&self.prefs.settings, day);
         if self.grid.view == View::Year {
             self.grid.offset = year::Measures::of(self).offset_of(day);

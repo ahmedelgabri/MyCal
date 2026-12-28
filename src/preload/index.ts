@@ -65,6 +65,7 @@ const api: CalendarBridge = {
   searchRooms: async (sourceId, text, start, end) => invoke('searchRooms', sourceId, text, start, end),
   requestMacContacts: async () => invoke('requestMacContacts'),
   macPlace: async (ask) => invoke('macPlace', ask),
+  secondaryDates: async (kind, language, first) => invoke('secondaryDates', kind, language, first),
   openLocationPrivacySettings: async () => invoke('openLocationPrivacySettings'),
   moveEvent: async (event, start, targetSourceId) => invoke('moveEvent', event, start, targetSourceId),
   setWorkingLocation: async (event, change) => invoke('setWorkingLocation', event, change),

@@ -5,6 +5,7 @@
 #import <UserNotifications/UserNotifications.h>
 #import <WebKit/WebKit.h>
 #import "../native/location/finders.h"
+#import "../native/secondary-dates.h"
 
 extern void calendar_event(const char *json);
 extern const char *calendar_name(void);
@@ -90,6 +91,12 @@ int calendar_first_weekday(void) {
   NSCalendar *calendar = [NSCalendar calendarWithIdentifier:NSCalendarIdentifierGregorian];
   calendar.locale = NSLocale.currentLocale;
   return (int)calendar.firstWeekday - 1;
+}
+
+char *calendar_secondary_dates(const char *kind, const char *language, int first) {
+  @autoreleasepool {
+    return strdup(MCSecondaryDates(@(kind), @(language), first).UTF8String);
+  }
 }
 
 // Seconds since 1970 in the words of a language, with the parts of an ICU template. An end that is not a

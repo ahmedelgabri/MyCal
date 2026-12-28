@@ -1,5 +1,25 @@
 import { Schema } from 'effect'
 
+export const SecondaryCalendarSchema = Schema.Literals([
+  'islamic-umalqura',
+  'islamic-civil',
+  'hebrew',
+  'persian',
+  'chinese',
+])
+export type SecondaryCalendar = typeof SecondaryCalendarSchema.Type
+export const HijriLanguageSchema = Schema.Literals(['en-GB', 'ar'])
+export type HijriLanguage = typeof HijriLanguageSchema.Type
+
+export const SecondaryDateSchema = Schema.Struct({
+  day: Schema.String,
+  monthDay: Schema.String,
+  month: Schema.String,
+  year: Schema.String,
+  full: Schema.String,
+})
+export type SecondaryDate = typeof SecondaryDateSchema.Type
+
 /*
  * The types the window sends the main process are Schemas, so the main process checks each request's
  * arguments (`REQUEST_ARGS` in api.ts) against the same definition the types come from.

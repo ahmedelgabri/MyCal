@@ -50,6 +50,7 @@ mod pickers;
 mod prefs;
 mod rows;
 mod search;
+mod secondary;
 mod setting_list;
 mod setting_rows;
 mod settings_view;

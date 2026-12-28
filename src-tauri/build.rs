@@ -1,5 +1,6 @@
 fn main() {
     println!("cargo:rerun-if-changed=desktop.m");
+    println!("cargo:rerun-if-changed=../native/secondary-dates.h");
     println!("cargo:rerun-if-changed=../native/location/finders.h");
     let mut desktop = cc::Build::new();
     if cfg!(debug_assertions) {

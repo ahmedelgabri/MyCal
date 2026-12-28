@@ -1,10 +1,12 @@
 import { useAtom, useAtomValue } from '@effect/atom-react'
 import type { Atom } from 'effect/reactivity'
-import { memo, type JSX } from 'react'
+import { memo, useState, type JSX } from 'react'
 
-import { startOfDay } from './dates'
+import { addDays, startOfDay, startOfWeek } from './dates'
+import { dayOf } from './grid/days'
 import { MiniMonth as MiniMonthView } from './kit/window/MiniMonth'
 import { keptAtom, registry } from './registry'
+import { useSecondaryDates } from './secondary-dates'
 import type { SettingsStore } from './settings'
 
 /** What the mini month shows: its month, and the main view's range to highlight, if any. */
@@ -38,16 +40,32 @@ export const MiniMonth = memo(function MiniMonth({
   settings: SettingsStore
   onPick: (date: Date) => void
 }): JSX.Element {
-  const { weekStart, showWeekNumbers } = useAtomValue(settings.state)
+  const all = useAtomValue(settings.state)
+  const { weekStart, showWeekNumbers } = all
   const [month, setMonth] = useAtom(shown)
+  const highlighted = useAtomValue(range)
+  // The main grid reports the start of the week, not the day clicked within it.
+  const [picked, setPicked] = useState(() => startOfDay(new Date()))
+  const visible = highlighted
+    ? picked >= highlighted.start && picked < highlighted.end
+    : picked.getFullYear() === month.getFullYear() && picked.getMonth() === month.getMonth()
+  const date = visible ? picked : month
+  const enabled = all.secondaryCalendar !== 'none'
+  const start = startOfWeek(date, weekStart)
+  const secondary = useSecondaryDates(all, date)(dayOf(date))
+  const pick = (day: Date): void => {
+    setPicked(day)
+    onPick(day)
+  }
   return (
     <MiniMonthView
-      month={month}
-      highlighted={useAtomValue(range)}
+      month={enabled ? date : month}
+      secondary={secondary}
+      highlighted={enabled ? { start, end: addDays(start, 7) } : highlighted}
       weekStart={weekStart}
       showWeekNumbers={showWeekNumbers}
       onMonth={setMonth}
-      onPick={onPick}
+      onPick={enabled ? pick : onPick}
     />
   )
 })

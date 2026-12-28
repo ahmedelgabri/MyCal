@@ -47,6 +47,7 @@ pub struct Measures {
     pub hour: f32,
     /// The height of the header with the all-day row and its lines.
     pub head: f32,
+    names: f32,
     /// The days are so narrow that the text is smaller and stands nearer to the edges.
     tight: bool,
 }
@@ -67,13 +68,19 @@ impl Measures {
         let anchor = s.grid.anchor();
         let edge = anchor as f32 * day;
         let tight = room / s.grid.visible as f32 <= 100.0;
+        let names = if s.prefs.settings.secondary_calendar == crate::secondary::Calendar::None {
+            HEAD
+        } else {
+            HEAD + 14.0
+        };
         Self {
             axis,
             anchor,
             start: pixel(edge) - edge - ahead,
             day,
             hour,
-            head: HEAD + s.row.now.round() + 1.0,
+            names,
+            head: names + s.row.now.round() + 1.0,
             tight,
         }
     }
@@ -107,7 +114,7 @@ impl Measures {
 
     /// The half hour, or the day of the all-day row, under a point of the calendar.
     pub fn slot(&self, s: &State, x: f32, y: f32) -> Option<Slot> {
-        if x < self.axis || y < HEAD {
+        if x < self.axis || y < self.names {
             return None;
         }
         let column = ((x + s.scrolled[0] - self.x(0)) / self.day).floor() as i32;
@@ -228,19 +235,19 @@ fn corner(s: &State, t: &Theme, m: &Measures) -> El {
     el().size(m.axis, m.head)
         .fill(t.grid)
         .child(zone_names(s, t, m))
-        .child(all_day_toggle(s, t))
+        .child(all_day_toggle(s, t, m))
         .children(
-            [HEAD - 1.0, m.head - 1.0]
+            [m.names - 1.0, m.head - 1.0]
                 .map(|y| el().absolute(0.0, y).size(m.axis, 1.0).fill(t.line)),
         )
         .child(
             el().absolute(m.axis, 0.0)
-                .size(1.0, HEAD - 1.0)
+                .size(1.0, m.names - 1.0)
                 .fill(t.line),
         )
         .child(
-            el().absolute(m.axis, HEAD)
-                .size(1.0, m.head - HEAD - 1.0)
+            el().absolute(m.axis, m.names)
+                .size(1.0, m.head - m.names - 1.0)
                 .fill(t.line),
         )
 }
@@ -257,7 +264,7 @@ fn label(s: &State) -> String {
 /// The dates over the days, and the events that last all day.
 fn head(s: &State, t: &Theme, m: &Measures, total: f32) -> El {
     let lines =
-        [HEAD - 1.0, m.head - 1.0].map(|y| el().absolute(0.0, y).size(total, 1.0).fill(t.line));
+        [m.names - 1.0, m.head - 1.0].map(|y| el().absolute(0.0, y).size(total, 1.0).fill(t.line));
     let days = s.grid.columns().map(|column| {
         let day = s.grid.date(column);
         let today = day == s.now.date();
@@ -268,12 +275,25 @@ fn head(s: &State, t: &Theme, m: &Measures, total: f32) -> El {
         // The names of narrow days stand without lines between them.
         let line = if m.tight { 0.0 } else { 1.0 };
         let cell = cell
-            .child(el().size(line, HEAD - 1.0).fill(t.line))
-            .child(day_name(s, t, day, m.day - line).absolute(line, 0.0));
+            .child(el().size(line, m.names - 1.0).fill(t.line))
+            .child(day_name(s, t, day, m.day - line).absolute(line, 0.0))
+            .children(s.prefs.settings.secondary(day).map(|date| {
+                let label = if s.grid.view == grid::View::Day {
+                    date.full
+                } else {
+                    date.day
+                };
+                row()
+                    .key("secondary")
+                    .absolute(line, 38.0)
+                    .w(m.day - line)
+                    .justify_center()
+                    .child(s.prefs.settings.secondary_label(t, label))
+            }));
         let row = cards::free(el())
-            .absolute(0.0, HEAD)
-            .size(m.day, m.head - HEAD - 1.0)
-            .child(el().size(1.0, m.head - HEAD - 1.0).fill(t.line));
+            .absolute(0.0, m.names)
+            .size(m.day, m.head - m.names - 1.0)
+            .child(el().size(1.0, m.head - m.names - 1.0).fill(t.line));
         cell.child(if today { row.fill(t.today_wash()) } else { row })
     });
     el().size(total, m.head)
@@ -290,8 +310,8 @@ fn marked_days(s: &State, t: &Theme, m: &Measures) -> Option<El> {
     let (from, to) = s.marked_days()?;
     let (start, end) = (s.grid.column(from), s.grid.column(to));
     let mark = el()
-        .absolute(m.x(start) + 1.0, HEAD)
-        .size(m.x(end) - m.x(start) - 1.0, m.head - HEAD - 1.0)
+        .absolute(m.x(start) + 1.0, m.names)
+        .size(m.x(end) - m.x(start) - 1.0, m.head - m.names - 1.0)
         .fill(t.selected);
     (start < end).then_some(mark)
 }
@@ -421,7 +441,7 @@ fn zone_names(s: &State, t: &Theme, m: &Measures) -> El {
     )
 }
 
-fn all_day_toggle(s: &State, t: &Theme) -> El {
+fn all_day_toggle(s: &State, t: &Theme, m: &Measures) -> El {
     let collapsed = s.prefs.settings.all_day_collapsed;
     let name = if collapsed {
         "Expand all-day events"
@@ -442,7 +462,7 @@ fn all_day_toggle(s: &State, t: &Theme) -> El {
         s.change_settings(|settings| settings.all_day_collapsed ^= true)
     })
     .expanded(!collapsed)
-    .absolute(14.0, HEAD + 10.0)
+    .absolute(14.0, m.names + 10.0)
     .size(20.0, 20.0)
     .radius(4.0)
     .center()
@@ -724,11 +744,11 @@ fn all_day_cards(s: &State, t: &Theme, m: &Measures) -> Vec<El> {
         let entry = all.entries[piece.bar];
         let day = s.grid.date(first + piece.start as i32);
         cards::live(s, t, entry, s.grid.event(entry), frame, day)
-            .absolute(m.x(first + piece.start as i32) + 1.0, HEAD + over + top)
+            .absolute(m.x(first + piece.start as i32) + 1.0, m.names + over + top)
     });
     let links = (0..s.grid.columns().len()).filter_map(|day| {
         let hidden = all.rows.hidden_on(day);
-        let top = HEAD + over + all.rows.bottom(&all.bars, day);
+        let top = m.names + over + all.rows.bottom(&all.bars, day);
         (hidden > 0).then(|| {
             let column = first + day as i32;
             let from = (s.grid.date(column), 1.0, top + 1.0);
@@ -741,7 +761,7 @@ fn all_day_cards(s: &State, t: &Theme, m: &Measures) -> Vec<El> {
         let at = all.entries.iter().position(|other| other.key == entry.key);
         let mut shown = all.rows.shown.iter();
         let line = shown.find(|(piece, _)| Some(piece.bar) == at);
-        let top = HEAD + over + line.map_or(0.0, |(_, top)| *top);
+        let top = m.names + over + line.map_or(0.0, |(_, top)| *top);
         let (width, frame) = frame(end - start, (true, true));
         let x = m.x(start) + 1.0;
         let over = s.drags_over([x - s.scrolled[0], top, width, 22.0]);

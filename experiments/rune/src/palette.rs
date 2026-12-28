@@ -409,6 +409,10 @@ fn setting_commands(s: &State) -> Vec<Item> {
         items.push(item.noted(if on { "On" } else { "Off" }));
     }
     for &choice in CHOICES {
+        if choice.spec.key == list::HIJRI_LANGUAGE.spec.key && !settings.secondary_calendar.hijri()
+        {
+            continue;
+        }
         let now = (choice.get)(settings).and_then(|at| choice.labels.get(at));
         let item = Item::setting(choice.spec.command(), choice.spec.group, |_, _| {});
         items.push(Item {

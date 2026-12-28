@@ -1001,6 +1001,39 @@ fn a_recorded_key_is_taken_from_the_action_that_had_it() {
 }
 
 #[test]
+fn secondary_calendar_follows_the_picked_day_and_changes_language() {
+    let mut window = Window::new(&json!([]));
+    window.press_with(Key::Command(','), COMMAND);
+    window.click("Calendar");
+    assert!(!window.shows("Hijri date language"));
+    window.click("secondaryCalendar");
+    window.click("Hijri (Umm al-Qura)");
+    window.click("العربية");
+    window.press(Key::Escape);
+    window.click("month-2026-11-17");
+    assert_eq!(window.first_day(), "2026-11-16");
+    let year = window.place("١٤٤٨ هـ").expect("secondary year");
+    let date = window.place("٧ جمادى الآخرة").expect("selected date");
+    let first = window.place("month-2026-11-01").expect("first day");
+    assert!(year.1 < date.1 && date.1 < first.1);
+    assert!(window.shows("جمادى الآخرة ١٤٤٨ هـ"));
+    window.write("m");
+    assert!(window.shows("١ جمادى الآخرة"));
+    assert!(window.shows("جمادى الأولى – جمادى الآخرة ١٤٤٨ هـ"));
+    window.write("w");
+    window.click("month-2026-11-17");
+    window.click("next-month");
+    assert_eq!(window.first_day(), "2026-12-14");
+    window.press(Key::Text("d".into()));
+    assert!(
+        window
+            .texts()
+            .iter()
+            .any(|label| label.contains("١٤٤٨ هـ") && label.contains("رجب"))
+    );
+}
+
+#[test]
 fn another_first_day_of_the_week_moves_the_days_in_view() {
     let mut window = Window::new(&json!([]));
     window.press_with(Key::Command(','), COMMAND);

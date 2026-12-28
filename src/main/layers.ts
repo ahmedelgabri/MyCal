@@ -26,7 +26,7 @@ import { keyText } from './engine/record'
 import { makeFeedService } from './feeds/service'
 import { createGoogleClientStore } from './google-client'
 import { makeEventKit, type EventKit } from './macos/eventkit'
-import { fakeLocator, moduleLocator } from './macos/location'
+import { fakeLocator, macModule } from './macos/location'
 import { makeMenuBarEvents } from './menu-bar-events'
 import { createWriteQueue, type PendingWrite, type QueuedWrite } from './pending-writes'
 import { createProviders } from './providers'
@@ -426,6 +426,8 @@ const menuBarLayer = Layer.effect(
   }).pipe(Effect.withSpan('layers.menuBar')),
 )
 
+export const nativeMac = macModule(binPath('location.node'))
+
 const MAC_CALENDAR_ACCESS = 'mac-calendar-access'
 
 const macHelperLayer = (testMode: TestMode | null): Layer.Layer<MacHelper, never, EventDb> =>
@@ -447,14 +449,7 @@ const macHelperLayer = (testMode: TestMode | null): Layer.Layer<MacHelper, never
       }
       return testMode
         ? yield* makeEventKit(testMode.helper, fakeLocator(testMode.helper), undefined, undefined, undefined, cache)
-        : yield* makeEventKit(
-            binPath('eventkit-helper'),
-            moduleLocator(binPath('location.node')),
-            undefined,
-            undefined,
-            undefined,
-            cache,
-          )
+        : yield* makeEventKit(binPath('eventkit-helper'), nativeMac, undefined, undefined, undefined, cache)
     }).pipe(Effect.withSpan('layers.macHelper')),
   )
 
