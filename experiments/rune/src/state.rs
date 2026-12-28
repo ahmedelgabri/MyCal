@@ -114,7 +114,7 @@ pub struct State {
     pub grid: Grid,
     pub today: Option<Today>,
     /// The dots of the years as last loaded, by their first day.
-    pub years: HashMap<NaiveDate, Vec<year::Dot>>,
+    pub years: HashMap<NaiveDate, year::YearDots>,
     loading_ahead: bool,
     /// The size of the window's content.
     pub window: (f32, f32),
@@ -473,7 +473,7 @@ impl State {
                 match events {
                     Ok(events) => {
                         if s.grid.view == View::Year && s.grid.in_view() == (first, after) {
-                            s.years.insert(first, year::kept(&events.events));
+                            s.years.insert(first, year::kept(&events.events, first, after));
                             s.after(AHEAD_AFTER, "years ahead", |s, _| s.load_ahead(), tx);
                         }
                         s.sources.event_errors = events.errors;
@@ -503,15 +503,15 @@ impl State {
             return;
         };
         self.loading_ahead = true;
-        let args = [first, dates::add_months(first, 12)]
-            .map(|day| dates::wire(dates::midnight(day)).into());
+        let after = dates::add_months(first, 12);
+        let args = [first, after].map(|day| dates::wire(dates::midnight(day)).into());
         self.ask(
             "events",
             args,
             move |s, events: Result<Events, String>, _| {
                 s.loading_ahead = false;
                 if let Ok(events) = events {
-                    s.years.insert(first, year::kept(&events.events));
+                    s.years.insert(first, year::kept(&events.events, first, after));
                     s.load_ahead();
                 }
             },

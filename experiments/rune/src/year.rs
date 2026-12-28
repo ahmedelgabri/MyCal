@@ -94,10 +94,19 @@ pub fn view(s: &State, t: &Theme, dark: bool) -> El {
         s.years.contains_key(&first),
     );
     let months = memo("months", version, || {
-        let dots = dots(s, t);
+        let (first_day, after) = s.grid.in_view();
+        let dots = dots_by_offset(s, t, first_day, after);
         el().size(width, height).children((0..12).map(|at| {
             let (x, y) = m.place(at);
-            month(s, t, &m, dates::add_months(first, at as i32), &dots).absolute(x, y)
+            month(
+                s,
+                t,
+                &m,
+                dates::add_months(first, at as i32),
+                first_day,
+                &dots,
+            )
+            .absolute(x, y)
         }))
     });
     let content = el()
@@ -112,55 +121,143 @@ pub fn view(s: &State, t: &Theme, dark: bool) -> El {
     area.on_scroll_offset_state(crate::scrolled).child(content)
 }
 
-/// What a dot needs of an event. A year can have many thousands, so no more of them is kept.
-pub struct Dot {
-    days: (NaiveDate, NaiveDate),
-    source_id: String,
+struct DayDot {
+    source: usize,
     color: Option<String>,
     declined: bool,
 }
 
+/// Pre-indexed, per-day deduplicated dots for one year: avoids re-parsing 10k events or calling
+/// OKLCH `drawable` thousands of times on every year switch or sidebar toggle.
+pub struct YearDots {
+    sources: Vec<String>,
+    /// Indexed by day offset `0..(after - first)` from the year's first day.
+    days: Vec<Vec<DayDot>>,
+}
+
 /// A working location is a label for the day, not an event: it has no dot.
-pub fn kept(events: &[Event]) -> Vec<Dot> {
-    let events = events
-        .iter()
-        .filter(|event| event.working_location.is_none());
-    events
-        .filter_map(|event| {
-            let (start, end) = dates::span(&event.start, &event.end)?;
-            Some(Dot {
-                days: dates::days_touched(start, end),
-                source_id: event.source_id.clone(),
+pub fn kept(events: &[Event], first: NaiveDate, after: NaiveDate) -> YearDots {
+    let len = (after - first).num_days().max(0) as usize;
+    let mut sources: Vec<String> = Vec::new();
+    let mut source_ids: HashMap<&str, usize> = HashMap::new();
+    let mut days: Vec<Vec<DayDot>> = (0..len).map(|_| Vec::new()).collect();
+
+    for event in events {
+        if event.working_location.is_some() {
+            continue;
+        }
+        let Some((start, end)) = dates::span(&event.start, &event.end) else {
+            continue;
+        };
+        let (from, to) = dates::days_touched(start, end);
+        let lo = (from.max(first) - first).num_days().max(0) as usize;
+        let hi = (to.min(after) - first).num_days().max(0) as usize;
+        if lo >= hi || lo >= len {
+            continue;
+        }
+        let hi = hi.min(len);
+        let source = match source_ids.get(event.source_id.as_str()) {
+            Some(&idx) => idx,
+            None => {
+                let idx = sources.len();
+                sources.push(event.source_id.clone());
+                source_ids.insert(event.source_id.as_str(), idx);
+                idx
+            }
+        };
+        let declined = event.response == Some(Reply::Declined);
+        for bucket in &mut days[lo..hi] {
+            let mut has_non_declined = false;
+            let mut has_declined = false;
+            for entry in bucket.iter() {
+                if entry.source == source && entry.color == event.color {
+                    if entry.declined {
+                        has_declined = true;
+                    } else {
+                        has_non_declined = true;
+                        break;
+                    }
+                }
+            }
+            if has_non_declined || (declined && has_declined) {
+                continue;
+            }
+            bucket.push(DayDot {
+                source,
                 color: event.color.clone(),
-                declined: event.response == Some(Reply::Declined),
-            })
+                declined,
+            });
+        }
+    }
+    YearDots { sources, days }
+}
+
+fn resolve_dots(index: &YearDots, s: &State, t: &Theme) -> Vec<[Option<Color>; 3]> {
+    let show_declined = s.prefs.settings.show_declined;
+    let visible: Vec<bool> = index
+        .sources
+        .iter()
+        .map(|id| !s.prefs.hidden.contains(id))
+        .collect();
+    let source_colors: Vec<Color> = index
+        .sources
+        .iter()
+        .enumerate()
+        .map(|(i, id)| {
+            if visible[i] {
+                t.drawable(crate::cards::color_from(s, None, id))
+            } else {
+                Color::TRANSPARENT
+            }
         })
-        .collect()
+        .collect();
+
+    let mut out = vec![[None; 3]; index.days.len()];
+    for (day_idx, entries) in index.days.iter().enumerate() {
+        let mut slot = [None; 3];
+        let mut count = 0usize;
+        for entry in entries {
+            if !visible[entry.source] || (!show_declined && entry.declined) {
+                continue;
+            }
+            let color = match entry.color.as_deref() {
+                None => source_colors[entry.source],
+                Some(hex) => t.drawable(crate::cards::color_from(s, Some(hex), "")),
+            };
+            if !slot[..count].contains(&Some(color)) {
+                slot[count] = Some(color);
+                count += 1;
+                if count == 3 {
+                    break;
+                }
+            }
+        }
+        out[day_idx] = slot;
+    }
+    out
+}
+
+fn dots_by_offset(s: &State, t: &Theme, first: NaiveDate, after: NaiveDate) -> Vec<[Option<Color>; 3]> {
+    if let Some(index) = s.years.get(&first) {
+        return resolve_dots(index, s, t);
+    }
+    if s.grid.loaded == Some((first, after)) {
+        let index = kept(&s.grid.events, first, after);
+        return resolve_dots(&index, s, t);
+    }
+    Vec::new()
 }
 
 /// The colors of the events of each day, at most three: a year shows where something is, and whose.
 /// Until the year in view has its answer, they are of the events it had before.
 pub fn dots(s: &State, t: &Theme) -> HashMap<NaiveDate, Vec<Color>> {
-    let mut days: HashMap<NaiveDate, Vec<Color>> = HashMap::new();
     let (first, after) = s.grid.in_view();
-    let loaded = (s.grid.loaded == Some((first, after))).then(|| kept(&s.grid.events));
-    let all = loaded.as_ref().or_else(|| s.years.get(&first));
-    for dot in all.into_iter().flatten() {
-        if !s.prefs.shows_from(&dot.source_id, dot.declined) {
-            continue;
-        }
-        let color = crate::cards::color_from(s, dot.color.as_deref(), &dot.source_id);
-        let color = t.drawable(color);
-        let (from, to) = dot.days;
-        for day in from
-            .max(first)
-            .iter_days()
-            .take_while(|day| *day < to.min(after))
-        {
-            let colors = days.entry(day).or_default();
-            if colors.len() < 3 && !colors.contains(&color) {
-                colors.push(color);
-            }
+    let by_offset = dots_by_offset(s, t, first, after);
+    let mut days = HashMap::with_capacity(by_offset.len());
+    for (offset, slot) in by_offset.into_iter().enumerate() {
+        if slot[0].is_some() {
+            let colors: Vec<Color> = slot.into_iter().flatten().collect();
+            days.insert(dates::add(first, offset as i64), colors);
         }
     }
     days
@@ -171,7 +268,8 @@ fn month(
     t: &Theme,
     m: &Measures,
     first: NaiveDate,
-    dots: &HashMap<NaiveDate, Vec<Color>>,
+    year_first: NaiveDate,
+    dots: &[[Option<Color>; 3]],
 ) -> El {
     let u = m.unit;
     // The month stands in the middle of its tile, with six hundredths of the tile's width at each side.
@@ -250,10 +348,14 @@ fn month(
             tile = tile.child(
                 number(t, m, *day, size, *day == today).absolute(x + (day_width - size) / 2.0, y),
             );
-            if let Some(colors) = dots.get(day) {
-                let wide = (colors.len() - 1) as f32 * DOT.1 + DOT.0;
+            let offset = (*day - year_first).num_days();
+            if let Some(slot) = usize::try_from(offset).ok().and_then(|idx| dots.get(idx))
+                && slot[0].is_some()
+            {
+                let count = slot.iter().filter(|c| c.is_some()).count();
+                let wide = (count - 1) as f32 * DOT.1 + DOT.0;
                 let edge = [(5.0 / 6.0, 1.0), (1.0, 0.0)];
-                let row = colors.iter().enumerate().map(|(at, color)| {
+                let row = slot.iter().flatten().enumerate().map(|(at, color)| {
                     let stops = edge.map(|(place, alpha)| (place, color.alpha(alpha)));
                     el().absolute(at as f32 * DOT.1, 0.0)
                         .size(DOT.0, DOT.0)
