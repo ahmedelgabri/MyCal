@@ -42,14 +42,45 @@ export function addTo<T>(map: Map<number, T[]>, key: number, value: T): void {
   else map.set(key, [value])
 }
 
-/** The highest place where a bar fits between the ones there are. */
-function freeTop(taken: readonly Taken[], height: number): number {
-  let top = 0
-  for (const other of taken.toSorted((a, b) => a.top - b.top)) {
-    if (other.top >= top + height) break
-    top = Math.max(top, other.bottom)
+/** Keeps each column's occupied intervals sorted by `top` so `freeTop` scans without copying or sorting. */
+function insertTaken(taken: Map<number, Taken[]>, column: number, top: number, bottom: number): void {
+  const list = taken.get(column)
+  if (!list) {
+    taken.set(column, [{ top, bottom }])
+    return
   }
-  return top
+  const entry: Taken = { top, bottom }
+  if ((list.at(-1)?.top ?? -Infinity) <= top) {
+    list.push(entry)
+    return
+  }
+  let index = list.length - 1
+  while (index > 0 && (list[index - 1]?.top ?? -Infinity) > top) index -= 1
+  list.splice(index, 0, entry)
+}
+
+function advanceTop(list: readonly Taken[] | undefined, top: number, height: number): number {
+  if (!list) return top
+  let next = top
+  for (const other of list) {
+    if (other.top >= next + height) break
+    if (other.bottom > next) next = other.bottom
+  }
+  return next
+}
+
+/** The highest place across `[from, to)` where a bar of `height` fits between existing ones. */
+function freeTop(taken: Map<number, Taken[]>, from: number, to: number, height: number): number {
+  let top = advanceTop(taken.get(from), 0, height)
+  if (to === from + 1) return top
+  for (;;) {
+    let raised = top
+    for (let column = from; column < to; column += 1) {
+      raised = advanceTop(taken.get(column), raised, height)
+    }
+    if (raised === top) return top
+    top = raised
+  }
 }
 
 /** Places every bar once, with the columns in `full` keeping room for their “N more”. */
@@ -58,35 +89,52 @@ function place<T>(bars: readonly Bar<T>[], room: Room, full: ReadonlySet<number>
   const fitted: FittedRow<T> = { bars: [], hidden: new Map(), filled: new Map() }
   const limit = (column: number): number => (full.has(column) ? room.height - room.more : room.height)
 
+  const fits = (from: number, to: number, bottom: number): boolean => {
+    for (let column = from; column < to; column += 1) {
+      if (bottom > limit(column)) return false
+    }
+    return true
+  }
+
   const put = ({ item, height }: Bar<T>, from: number, to: number): boolean => {
-    const columns = Array.from({ length: to - from }, (_column, i) => from + i)
-    const top = freeTop(
-      columns.flatMap((column) => taken.get(column) ?? []),
-      height,
-    )
+    const top = freeTop(taken, from, to, height)
     const bottom = top + height
-    if (columns.some((column) => bottom > limit(column))) return false
-    for (const column of columns) {
-      addTo(taken, column, { top, bottom })
-      fitted.filled.set(column, Math.max(fitted.filled.get(column) ?? 0, bottom))
+    if (!fits(from, to, bottom)) return false
+    for (let column = from; column < to; column += 1) {
+      insertTaken(taken, column, top, bottom)
+      const prev = fitted.filled.get(column) ?? 0
+      if (bottom > prev) fitted.filled.set(column, bottom)
     }
     fitted.bars.push({ item, from, to, top })
     return true
   }
 
   /** Draws a bar in the longest parts that fit. */
-  const putParts = (bar: Bar<T>, from: number): void => {
-    if (from >= bar.to) return
-    let to = bar.to
-    while (to > from && !put(bar, from, to)) to -= 1
-    if (to === from) addTo(fitted.hidden, from, bar.item)
-    putParts(bar, Math.max(to, from + 1))
+  const putParts = (bar: Bar<T>, start: number): void => {
+    let from = start
+    while (from < bar.to) {
+      let to = bar.to
+      while (to > from && !put(bar, from, to)) to -= 1
+      if (to === from) addTo(fitted.hidden, from, bar.item)
+      from = Math.max(to, from + 1)
+    }
   }
 
   // One full day must not hide a long event from its other days, but the parts of such an event come after
   // every event that fits as a whole.
-  for (const bar of bars.filter((whole) => !put(whole, whole.from, whole.to))) putParts(bar, bar.from)
+  const overflow: Bar<T>[] = []
+  for (const bar of bars) {
+    if (!put(bar, bar.from, bar.to)) overflow.push(bar)
+  }
+  for (const bar of overflow) putParts(bar, bar.from)
   return fitted
+}
+
+function hasNewFull(hidden: Map<number, unknown[]>, full: ReadonlySet<number>): boolean {
+  for (const column of hidden.keys()) {
+    if (!full.has(column)) return true
+  }
+  return false
 }
 
 /**
@@ -97,7 +145,7 @@ export function fitRow<T>(bars: readonly Bar<T>[], room: Room): FittedRow<T> {
   const full = new Set<number>()
   let fitted = place(bars, room, full)
   // “N more” takes room itself, so a column that needs it is stacked again with less.
-  while (room.more > 0 && [...fitted.hidden.keys()].some((column) => !full.has(column))) {
+  while (room.more > 0 && hasNewFull(fitted.hidden, full)) {
     for (const column of fitted.hidden.keys()) full.add(column)
     fitted = place(bars, room, full)
   }
