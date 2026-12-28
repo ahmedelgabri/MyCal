@@ -2,6 +2,7 @@ import { useAtomValue } from '@effect/atom-react'
 import {
   memo,
   useDeferredValue,
+  useEffect,
   useImperativeHandle,
   useLayoutEffect,
   useMemo,
@@ -86,23 +87,32 @@ export function TimeGrid({
   const corner = useRef<HTMLDivElement>(null)
   const head = useRef<HTMLDivElement>(null)
   const dayRow = useRef<HTMLDivElement>(null)
+  const hoursDays = useRef<HTMLDivElement>(null)
 
   const [around, setAround] = useState(() => firstDay(opens))
   const start = columnOf(around, weekends) - REACH
   /** The column at the left edge. */
   const [first, setFirst] = useState(() => columnOf(firstDay(opens), weekends))
+  /** Quantized column width for narrow-card layout without per-card CSS size containers. */
+  const [colWidth, setColWidth] = useState(0)
   // Where the grid is. The scroll position and the sizes are the browser's; these say what they mean.
   const [at] = useState(() => ({
     day: firstDay(opens),
     /** How far, in pixels, a pan has moved past that day's left edge. */
     offset: 0,
     left: -1,
+    first: columnOf(firstDay(opens), weekends),
     column: 0,
     axis: 0,
+    allDayHeight: -1,
     slot: slotHeight,
     /** Whether the hours have been scrolled to the one the grid opens at. */
     opened: false,
     panning: false,
+    sliding: false,
+    slideTokensReady: false,
+    slideDuration: 0,
+    slideEasing: '',
     reported: '',
   }))
 
@@ -114,17 +124,25 @@ export function TimeGrid({
   const to = isFar ? first + visible + 1 : Math.max(near + visible + ahead, first + visible + 1)
   const columns = Array.from({ length: to - from }, (_column, i) => from + i)
 
-  const [groupByDay] = useState(() => createGroups(({ firstDay: day, endDay }) => ({ from: day, to: endDay })))
-  const timedOn = useMemo(() => groupByDay(items.filter((item) => !item.allDay).toSorted(inOrder)), [groupByDay, items])
+  const [groupByDay] = useState(() =>
+    createGroups(({ firstDay: day, endDay }) => ({ from: day, to: endDay }), {
+      filter: (item) => !item.allDay,
+      compare: inOrder,
+    }),
+  )
+  const timedOn = useMemo(() => groupByDay(items), [groupByDay, items])
   const allDay = useMemo(() => {
-    const bars = items
-      .filter(isAllDay)
-      .toSorted(inOrder)
-      .map((item): Bar<DrawnEvent> => {
-        const range = { from: columnOf(item.firstDay, weekends), to: columnOf(item.endDay, weekends) }
-        return { item, ...range, height: BAR }
-      })
-      .filter((bar) => bar.to > bar.from)
+    const allDayItems: DrawnEvent[] = []
+    for (const item of items) {
+      if (isAllDay(item)) allDayItems.push(item)
+    }
+    if (allDayItems.length > 1) allDayItems.sort(inOrder)
+    const bars: Bar<DrawnEvent>[] = []
+    for (const item of allDayItems) {
+      const barFrom = columnOf(item.firstDay, weekends)
+      const barTo = columnOf(item.endDay, weekends)
+      if (barTo > barFrom) bars.push({ item, from: barFrom, to: barTo, height: BAR })
+    }
     return fitRow(bars, allDayCollapsed ? { height: BAR, more: BAR } : { height: MOST_BARS * BAR, more: 0 })
   }, [items, weekends, allDayCollapsed])
   const workHours = useMemo(
@@ -145,18 +163,34 @@ export function TimeGrid({
     let need = 0
     for (let column = first; column < last; column += 1) need = Math.max(need, allDay.filled.get(column) ?? 0)
     const height = Math.max(need + BAR, LEAST_ROW)
+    if (height === at.allDayHeight) return
+    at.allDayHeight = height
     dayRow.current?.style.setProperty('--mc-all-day-height', `${height}px`)
-    scroller.current?.style.setProperty('--head', `${NAMES_ROW + height}px`)
+  }
+
+  /** Syncs `--head` on demand before keyboard focus scrolls a timed event into view. */
+  const syncHead = (): void => {
+    if (at.allDayHeight > 0) hoursDays.current?.style.setProperty('--head', `${NAMES_ROW + at.allDayHeight}px`)
   }
 
   /** Reads the sizes, and puts the day at the left edge there again. */
-  const place = (always = false): void => {
+  const place = (always = false, measure = true): void => {
     const el = scroller.current
-    if (!el || !corner.current || el.clientWidth === 0) return
-    at.axis = corner.current.getBoundingClientRect().width
-    at.column = partOf(el.clientWidth - at.axis, visible)
-    el.style.setProperty('--col', `${at.column}px`)
-    el.style.setProperty('--axis', `${at.axis}px`)
+    if (!el || !corner.current) return
+    if (measure || at.column === 0) {
+      if (el.clientWidth === 0) return
+      const nextAxis = corner.current.getBoundingClientRect().width
+      const nextCol = partOf(el.clientWidth - nextAxis, visible)
+      if (nextCol !== at.column) {
+        at.column = nextCol
+        el.style.setProperty('--col', `${nextCol}px`)
+        setColWidth(nextCol)
+      }
+      if (nextAxis !== at.axis) {
+        at.axis = nextAxis
+        el.style.setProperty('--axis', `${nextAxis}px`)
+      }
+    }
     // WebKit can draw the grid before its styles are there, and until then nothing scrolls.
     if (!at.opened) {
       el.scrollTop = (OPENS_AT_MINUTES / SLOT_MINUTES) * at.slot
@@ -164,7 +198,10 @@ export function TimeGrid({
     }
     const column = columnOf(at.day, weekends)
     const index = column - start
-    setFirst(column)
+    if (column !== at.first) {
+      at.first = column
+      setFirst(column)
+    }
     if (index < EDGE || index > 2 * REACH - EDGE) {
       // The effect below places the day once the grid is made around it.
       setAround(at.day)
@@ -186,7 +223,21 @@ export function TimeGrid({
   const lanes = (): Element[] => [...(scroller.current?.querySelectorAll('.nt-days') ?? [])]
 
   const stopSlide = (): void => {
+    if (!at.sliding) return
+    at.sliding = false
     for (const lane of lanes()) for (const running of lane.getAnimations()) running.cancel()
+  }
+
+  const readMotionTokens = (): void => {
+    if (settings.animations === 'off' || !scroller.current) {
+      at.slideDuration = 0
+      at.slideTokensReady = true
+      return
+    }
+    const tokens = getComputedStyle(scroller.current)
+    at.slideDuration = durationMs(tokens.getPropertyValue('--mc-d-move')) * Number(tokens.getPropertyValue('--mc-k'))
+    at.slideEasing = tokens.getPropertyValue('--mc-e-move').trim()
+    at.slideTokensReady = true
   }
 
   /**
@@ -195,11 +246,12 @@ export function TimeGrid({
    * time for a move is zero, and the days are replaced in place.
    */
   const slide = (distance: number): void => {
-    if (!scroller.current) return
-    const tokens = getComputedStyle(scroller.current)
-    const duration = durationMs(tokens.getPropertyValue('--mc-d-move')) * Number(tokens.getPropertyValue('--mc-k'))
+    if (settings.animations === 'off' || !scroller.current) return
+    if (!at.slideTokensReady) readMotionTokens()
+    const duration = at.slideDuration
     if (!(duration > 0)) return
-    const easing = tokens.getPropertyValue('--mc-e-move').trim()
+    at.sliding = true
+    const easing = at.slideEasing
     for (const lane of lanes()) {
       lane.animate([{ transform: `translateX(${distance}px)` }, { transform: 'none' }], { duration, easing })
     }
@@ -211,7 +263,7 @@ export function TimeGrid({
     at.offset = offset
     at.panning = false
     flushSync(() => {
-      place(true)
+      place(true, false)
     })
   }
 
@@ -240,6 +292,13 @@ export function TimeGrid({
     place()
   }, [view, opens, visible, weekends, around])
   useLayoutEffect(fitAllDay, [allDay, first, visible])
+  // Invalidate cached motion tokens synchronously, then read them after App's useLook updates documentElement.
+  useLayoutEffect(() => {
+    at.slideTokensReady = false
+  }, [at, settings.theme, settings.animations, settings.animationFeel])
+  useEffect(() => {
+    readMotionTokens()
+  }, [at, settings.theme, settings.animations, settings.animationFeel])
   // The hour at the top stays there when the hours grow or shrink.
   useLayoutEffect(() => {
     if (scroller.current && at.slot !== slotHeight) scroller.current.scrollTop *= slotHeight / at.slot
@@ -289,8 +348,11 @@ export function TimeGrid({
     at.day = dayAt(column, weekends)
     at.panning = true
     scrolled()
-    setFirst(column)
-    tell(column, false)
+    if (column !== at.first) {
+      at.first = column
+      setFirst(column)
+      tell(column, false)
+    }
   }
 
   const now = useAtomValue(minuteClock)
@@ -317,6 +379,7 @@ export function TimeGrid({
       data-pan-y=""
       style={cssVars({ '--slot': `${slotHeight}px`, '--columns': 2 * REACH + visible })}
       onScroll={onScroll}
+      onKeyDownCapture={syncHead}
     >
       <div className="nt-canvas" role="presentation">
         <SnapPoints count={2 * REACH + visible} />
@@ -325,7 +388,7 @@ export function TimeGrid({
             <div className="nt-axis nt-corner" role="columnheader" aria-label="Time zones" ref={corner}>
               <ZoneNames zoneColumns={zoneColumns} day={zoneDay} handlers={handlers} narrow={narrow} />
             </div>
-            <div className="nt-days" role="presentation">
+            <div className="nt-days" role="presentation" ref={hoursDays}>
               {columns.map((column) => (
                 <DayHead key={column} {...cell(column)} />
               ))}
@@ -335,7 +398,7 @@ export function TimeGrid({
             <div className="nt-axis nt-all-day-header" role="rowheader">
               <AllDayToggle collapsed={allDayCollapsed} handlers={handlers} />
             </div>
-            <div className="nt-days" role="presentation">
+            <div className="nt-days" role="presentation" ref={hoursDays}>
               {columns.map((column) => (
                 <DayCell key={column} {...cell(column)} />
               ))}
@@ -383,24 +446,27 @@ export function TimeGrid({
               <HourLabels zoneColumns={zoneColumns} day={zoneDay} narrow={narrow} use24Hour={use24Hour} />
               <NowLabel use24Hour={use24Hour} />
             </div>
-            <div className="nt-days" role="presentation">
+            <div className="nt-days" role="presentation" ref={hoursDays}>
               {columns.map((column) => {
                 const props = cell(column)
                 const { day } = props
+                const dayItems = timedOn(day)
                 const isDrawn =
                   draft !== null && !draft.when.allDay && day >= draft.when.firstDay && day < draft.when.endDay
+                const draftKey = draft?.item?.key
                 return (
                   <DayColumn
                     key={column}
                     {...props}
-                    items={timedOn(day)}
+                    items={dayItems}
                     draft={isDrawn ? draft : null}
                     originKey={
-                      timedOn(day).some((item) => item.key === draft?.item?.key) ? draft?.item?.key : undefined
+                      draftKey !== undefined && dayItems.some((item) => item.key === draftKey) ? draftKey : undefined
                     }
                     // An event can still go on from yesterday; on every other day all are over, or none.
                     now={day > today ? -Infinity : day < today - 1 ? Infinity : now.getTime()}
                     slotHeight={slotHeight}
+                    colWidth={colWidth}
                     workHours={workHours}
                     use24Hour={use24Hour}
                   />
@@ -472,7 +538,7 @@ const DayCell = memo(function DayCell({ index, day, isToday }: ColumnProps): JSX
 const span = (from: number, to: number, top: number): React.CSSProperties =>
   cssVars({ '--i': from, '--n': to - from, '--top': `${top}px` })
 
-function AllDayBar({
+const AllDayBar = memo(function AllDayBar({
   bar: { item, from, to, top },
   start,
   weekends,
@@ -497,7 +563,7 @@ function AllDayBar({
       style={span(from - start, to - start, top)}
     />
   )
-}
+})
 
 /** What the pointer draws in the all-day row: under the bars of its days, so none of them moves. */
 function DraftBar({
@@ -534,7 +600,7 @@ function DraftBar({
   )
 }
 
-function More({
+const More = memo(function More({
   index,
   day,
   top,
@@ -556,7 +622,7 @@ function More({
       }
     />
   )
-}
+})
 
 /** The button for the events a day has no room for. */
 export function MoreButton({
@@ -596,6 +662,7 @@ const DayColumn = memo(function DayColumn({
   originKey,
   now,
   slotHeight,
+  colWidth,
   workHours,
   use24Hour,
 }: ColumnProps & {
@@ -604,12 +671,14 @@ const DayColumn = memo(function DayColumn({
   originKey: string | undefined
   now: number
   slotHeight: Settings['slotHeight']
+  colWidth: number
   workHours: WorkHours | null
   use24Hour: boolean
 }): JSX.Element {
-  const pieces = items.map((item) => pieceOf({ item, when: item }, day))
+  const pieces: ReturnType<typeof pieceOf>[] = []
+  for (const item of items) pieces.push(pieceOf({ item, when: item }, day))
   if (draft) pieces.push(pieceOf(draft, day))
-  const placed = layOutDay(pieces, slotHeight)
+  const placed = layOutDay(pieces, slotHeight, colWidth)
   return (
     <div
       className={`nt-column${draft ? ' has-draft' : ''}`}

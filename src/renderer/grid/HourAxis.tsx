@@ -142,9 +142,22 @@ export const HourLabels = memo(function HourLabels({
 
 const topOf = (now: Date): { '--minutes': number } => ({ '--minutes': minutesOf(now) })
 
+const toggleNowHover =
+  (hovered: boolean) =>
+  (e: React.PointerEvent<HTMLDivElement>): void => {
+    e.currentTarget.closest('.nt-hours')?.classList.toggle('is-now-hover', hovered)
+  }
+
 /** The line of the present time, across every day. */
 export function NowLine(): JSX.Element {
-  return <div className="nt-now-line" style={topOf(useAtomValue(minuteClock)) as React.CSSProperties} />
+  return (
+    <div
+      className="nt-now-line"
+      style={topOf(useAtomValue(minuteClock)) as React.CSSProperties}
+      onPointerEnter={toggleNowHover(true)}
+      onPointerLeave={toggleNowHover(false)}
+    />
+  )
 }
 
 /** The exact time, among the hour labels at the line's height. */

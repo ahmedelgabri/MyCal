@@ -19,11 +19,14 @@ const GAP = 1
 export const SLOT_MINUTES = 30
 /** A drag goes in steps of a quarter of an hour. */
 export const STEP_MINUTES = 15
+/** Below this card width, only the start time is shown in the time grid. */
+const NARROW_CARD_PX = 86
 
 /** An event in its day column, as CSS lengths. */
 export interface Placed {
   piece: Piece
   height: number
+  narrow: boolean
   style: { top: number; height: number; insetInlineStart: string; insetInlineEnd: string; zIndex: number }
 }
 
@@ -34,7 +37,7 @@ const placeOf = ({ item }: Piece): number => item?.stack?.place ?? 0
  * of one event take one place, the top card's; the others go under it, each a step further out, so every
  * card's colored edge shows.
  */
-export function layOutDay(pieces: readonly Piece[], slotHeight: number): Placed[] {
+export function layOutDay(pieces: readonly Piece[], slotHeight: number, columnWidth = 0): Placed[] {
   const minute = slotHeight / SLOT_MINUTES
   const tops = pieces.filter((piece) => placeOf(piece) === 0)
   const under = Map.groupBy(
@@ -45,23 +48,29 @@ export function layOutDay(pieces: readonly Piece[], slotHeight: number): Placed[
     tops.map(({ from, to }) => ({ start: from, end: to })),
     EVENT_HEADER_PX / minute,
   )
+  const laneWidth = columnWidth > 0 ? columnWidth * 0.975 - 2 : 0
   return tops.flatMap((top, i) => {
     const place = places[i]
     if (!place) return []
     const { depth, column, columns } = place
     const width = `(100% - ${depth * OVERLAP_INDENT}px) / ${columns}`
-    const insetInlineEnd = `calc(${Math.max(columns - column - 1 - SHARED_OVERLAP, 0)} * ${width})`
+    const endShare = Math.max(columns - column - 1 - SHARED_OVERLAP, 0)
+    const insetInlineEnd = `calc(${endShare} * ${width})`
+    const colUnit = laneWidth > 0 ? (laneWidth - depth * OVERLAP_INDENT) / columns : 0
     const cards = [top, ...((top.item?.stack && under.get(top.item.stack.id)) ?? [])]
     return cards.map((piece): Placed => {
       const above = cards.length - 1 - placeOf(piece)
       const height = Math.max((piece.to - piece.from) * minute, MIN_HEIGHT)
+      const pxOffset = depth * OVERLAP_INDENT + above * STACK_STEP
+      const cardWidth = laneWidth > 0 ? laneWidth - (pxOffset + column * colUnit) - endShare * colUnit : Infinity
       return {
         piece,
         height,
+        narrow: cardWidth < NARROW_CARD_PX,
         style: {
           top: piece.from * minute,
           height: piece.isEnd ? height - GAP : height,
-          insetInlineStart: `calc(${depth * OVERLAP_INDENT + above * STACK_STEP}px + ${column} * ${width})`,
+          insetInlineStart: `calc(${pxOffset}px + ${column} * ${width})`,
           insetInlineEnd,
           zIndex: (depth * columns + column + 1) * MAX_STACK + above,
         },

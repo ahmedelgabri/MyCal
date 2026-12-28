@@ -15,6 +15,9 @@ import type { Draft, DrawnEvent, When } from './drawn'
 const COPY_STRIPE_PX = 3
 /** Below this height an event gets one line with its title and start time. */
 const SHORT_PX = 34
+/** Below these heights a card clamps its title to 1 or 2 lines and hides calendar swatches. */
+const COMPACT_PX = 44
+const TIGHT_PX = 60
 
 const DRAFT_CLASS: Record<Draft['kind'], string> = { lifted: 'is-lifted', resizing: 'is-resizing', new: 'is-new' }
 
@@ -63,9 +66,24 @@ function cardProps(
 
 const canResize = (item: DrawnEvent | null): boolean => item !== null && item.event.editable && !item.spansDays
 
+function timedClassName(flags: {
+  draft: Draft['kind'] | undefined
+  height: number
+  narrow: boolean
+  over: boolean
+  origin: boolean
+}): string {
+  const isShort = flags.height < SHORT_PX
+  const isCompact = !flags.draft && flags.height < COMPACT_PX
+  const isTight = !flags.draft && !isCompact && flags.height < TIGHT_PX
+  const isNarrow = !flags.draft && flags.narrow
+  const density = isCompact ? ' is-compact' : isTight ? ' is-tight' : ''
+  return `nt-column-event${isShort ? ' is-short' : ''}${density}${isNarrow ? ' is-narrow' : ''}${flags.over ? ' is-past' : ''}${flags.origin ? ' is-origin' : ''}`
+}
+
 /** An event in a day's hours. */
 export function TimedEvent({
-  placed: { piece, height, style },
+  placed: { piece, height, narrow, style },
   over,
   origin,
   use24Hour,
@@ -78,17 +96,13 @@ export function TimedEvent({
 }): JSX.Element {
   const { item, when, draft } = piece
   const isShort = height < SHORT_PX
+  const showEnd = !isShort && (draft !== undefined || !narrow)
+  const showSwatches = item?.stack?.place === 0 && !isShort && (draft !== undefined || height >= COMPACT_PX)
   const from = formatTime(when.start, use24Hour)
   const to = formatTime(when.end, use24Hour)
-  const stack = item?.stack
+  const className = timedClassName({ draft, height, narrow, over, origin })
   return (
-    <div
-      {...cardProps(item, {
-        draft,
-        className: `nt-column-event${isShort ? ' is-short' : ''}${over ? ' is-past' : ''}${origin ? ' is-origin' : ''}`,
-        style,
-      })}
-    >
+    <div {...cardProps(item, { draft, className, style })}>
       {/* While the pointer moves, resizes or draws an event, a label says the time it will have. */}
       {draft && (
         <span className={`ev-pill${draft === 'resizing' ? ' is-end' : ''}`}>
@@ -98,12 +112,12 @@ export function TimedEvent({
       <Title event={item?.event} className={isShort ? '' : 'nt-column-title'} />
       <div className={`ev-time${isShort ? '' : ' nt-column-time'}`}>
         {from}
-        {!isShort && <span className="ev-end"> – {to}</span>}
+        {showEnd && <span className="ev-end"> – {to}</span>}
       </div>
       {/* The top card of a stack of copies names the calendars the event is on, each by its color. */}
-      {stack?.place === 0 && !isShort && (
-        <div className="ev-also" role="img" aria-label={`On ${stack.colors.length} calendars`}>
-          {stack.colors.map((color, at) => (
+      {showSwatches && item.stack && (
+        <div className="ev-also" role="img" aria-label={`On ${item.stack.colors.length} calendars`}>
+          {item.stack.colors.map((color, at) => (
             // The colors have no other name, and their order does not change.
             <i key={at} style={{ background: color }} />
           ))}

@@ -1,6 +1,7 @@
 import { useAtomValue } from '@effect/atom-react'
 import {
   memo,
+  useDeferredValue,
   useImperativeHandle,
   useLayoutEffect,
   useMemo,
@@ -12,13 +13,13 @@ import {
 } from 'react'
 import { flushSync } from 'react-dom'
 
-import { formatWeekday, isoWeek } from '../dates'
+import { formatMonthDay, formatWeekday, isoWeek } from '../dates'
 import { dateOf, dayOf, dayText, isWeekendDay, WEEK, weekOf } from './days'
 import { createGroups, inOrder, type Draft, type DrawnEvent } from './drawn'
 import { DayBar, DayLine, isLine } from './EventCard'
 import { BAR, cssVars, isTopCopy, partOf, type EventGridProps, type ShowMore } from './grid'
 import { minuteClock } from './HourAxis'
-import { fitRow, type PlacedBar } from './row-fit'
+import { fitRow, type Bar, type PlacedBar } from './row-fit'
 import { MoreButton } from './TimeGrid'
 import { useRest, useSizes } from './use-scroller'
 
@@ -34,6 +35,7 @@ const AHEAD = 6
 const LINE = 21
 const MORE = 25
 const AROUND_EVENTS = 34
+const TOTAL_ROWS = 2 * REACH + ROWS
 
 /** The month most of the six rows from `top` belong to: the month of the day in their middle. */
 const monthOf = (top: number): Date => {
@@ -43,7 +45,7 @@ const monthOf = (top: number): Date => {
 
 /**
  * The month view: weeks that scroll up and down without end, six at a time. Only the weeks near the ones in
- * view are drawn; the others are empty rows of the same height.
+ * view are drawn; the space above and below them is held by two spacers.
  */
 export function MonthGrid({ ref, opens, settings, items, draft, report, onMore }: EventGridProps): JSX.Element {
   const { weekStart, showWeekends: weekends, showWeekNumbers, use24Hour } = settings
@@ -62,19 +64,28 @@ export function MonthGrid({ ref, opens, settings, items, draft, report, onMore }
 
   const [groupByWeek] = useState(() =>
     // Weeks of any week start: an event is with each week that has one of its days.
-    createGroups(({ firstDay, endDay }) => ({
-      from: Math.floor((firstDay - firstStart) / WEEK),
-      to: Math.floor((endDay - 1 - firstStart) / WEEK) + 1,
-    })),
+    createGroups(
+      ({ firstDay, endDay }) => ({
+        from: Math.floor((firstDay - firstStart) / WEEK),
+        to: Math.floor((endDay - 1 - firstStart) / WEEK) + 1,
+      }),
+      { filter: isTopCopy, compare: inOrder },
+    ),
   )
-  const inWeek = useMemo(() => groupByWeek(items.filter(isTopCopy).toSorted(inOrder)), [groupByWeek, items])
+  const inWeek = useMemo(() => groupByWeek(items), [groupByWeek, items])
 
-  const place = (always = false): void => {
+  const place = (always = false, measure = true): void => {
     const el = scroller.current
-    if (!el || el.clientHeight === 0) return
-    at.row = partOf(el.clientHeight, ROWS)
-    el.style.setProperty('--row', `${at.row}px`)
-    setRoom(Math.floor(at.row - AROUND_EVENTS))
+    if (!el) return
+    if (measure || at.row === 0) {
+      if (el.clientHeight === 0) return
+      const nextRow = partOf(el.clientHeight, ROWS)
+      if (nextRow !== at.row) {
+        at.row = nextRow
+        el.style.setProperty('--row', `${nextRow}px`)
+        setRoom(Math.floor(nextRow - AROUND_EVENTS))
+      }
+    }
     setTop(at.day)
     const index = (at.day - start) / WEEK
     if (index < EDGE || index > 2 * REACH - EDGE) {
@@ -96,7 +107,7 @@ export function MonthGrid({ ref, opens, settings, items, draft, report, onMore }
     at.day = topWeek(date)
     at.offset = 0
     flushSync(() => {
-      place(true)
+      place(true, false)
     })
   }
 
@@ -123,8 +134,7 @@ export function MonthGrid({ ref, opens, settings, items, draft, report, onMore }
     shown: () => monthOf(at.day),
     hit: (x, y) => {
       const el = scroller.current
-      const cells = el?.querySelectorAll('.nt-month-cell')
-      const [firstCell] = cells ?? []
+      const firstCell = el?.querySelector('.nt-month-cell')
       if (!el || !firstCell) return null
       const box = el.getBoundingClientRect()
       const cell = firstCell.getBoundingClientRect()
@@ -151,11 +161,41 @@ export function MonthGrid({ ref, opens, settings, items, draft, report, onMore }
   const now = useAtomValue(minuteClock)
   const today = dayOf(now)
   const first = (top - start) / WEEK
+  const near = useDeferredValue(first)
+  const isFar = Math.abs(first - near) > AHEAD
+  const renderFrom = Math.max(0, isFar ? first : Math.min(near - AHEAD, first))
+  const renderTo = Math.min(TOTAL_ROWS, isFar ? first + ROWS + 1 : Math.max(near + ROWS + AHEAD + 1, first + ROWS + 1))
+  const draftKey = draft?.item?.key
+  const currentMonthPrefix = dayText(top + (ROWS * WEEK) / 2).slice(0, 7)
+
+  const renderedWeeks: JSX.Element[] = []
+  for (let i = renderFrom; i < renderTo; i += 1) {
+    const week = start + i * WEEK
+    const isDrawn = draft !== null && draft.when.firstDay < week + WEEK && draft.when.endDay > week
+    const events = inWeek((week - firstStart) / WEEK)
+    renderedWeeks.push(
+      <WeekRow
+        key={week}
+        week={week}
+        weekends={weekends}
+        showNumber={showWeekNumbers}
+        items={events}
+        draft={isDrawn ? draft : null}
+        originKey={draftKey !== undefined && events.some((item) => item.key === draftKey) ? draftKey : undefined}
+        room={room}
+        today={today >= week && today < week + WEEK ? today : null}
+        now={week > today ? -Infinity : week + WEEK < today ? Infinity : now.getTime()}
+        use24Hour={use24Hour}
+        onMore={onMore}
+      />,
+    )
+  }
+
   return (
     <div className="nt-month-grid" role="table" aria-label="Weeks">
       {/* A style rule, so a scroll to another month does not draw the days again. */}
       <style>
-        {`#calendar .nt-month-cell:not([data-date^="${dayText(dayOf(monthOf(top))).slice(0, 7)}"]) .nt-day-number { color: var(--text-3); }`}
+        {`#calendar .nt-month-cell:not([data-date^="${currentMonthPrefix}"]) .nt-day-number { color: var(--text-3); }`}
       </style>
       <div role="rowgroup">
         <div className={`nt-weekdays${showWeekNumbers ? ' has-numbers' : ''}`} role="row">
@@ -167,35 +207,35 @@ export function MonthGrid({ ref, opens, settings, items, draft, report, onMore }
         </div>
       </div>
       <div className="nt-weeks" role="rowgroup" ref={scroller} data-month-scroll="" onScroll={onScroll}>
-        {Array.from({ length: 2 * REACH + ROWS }, (_week, i) => {
-          const week = start + i * WEEK
-          if (i < first - AHEAD || i > first + ROWS + AHEAD) return <div className="nt-week" key={week} />
-          const isDrawn = draft !== null && draft.when.firstDay < week + WEEK && draft.when.endDay > week
-          const events = inWeek((week - firstStart) / WEEK)
-          return (
-            <WeekRow
-              key={week}
-              week={week}
-              weekends={weekends}
-              showNumber={showWeekNumbers}
-              items={events}
-              draft={isDrawn ? draft : null}
-              originKey={events.some((item) => item.key === draft?.item?.key) ? draft?.item?.key : undefined}
-              room={room}
-              today={today >= week && today < week + WEEK ? today : null}
-              now={week > today ? -Infinity : week + WEEK < today ? Infinity : now.getTime()}
-              use24Hour={use24Hour}
-              onMore={onMore}
-            />
-          )
-        })}
+        {renderFrom > 0 && <div style={{ height: `calc(${renderFrom} * var(--row, 0px))` }} aria-hidden />}
+        {renderedWeeks}
+        {renderTo < TOTAL_ROWS && (
+          <div style={{ height: `calc(${TOTAL_ROWS - renderTo} * var(--row, 0px))` }} aria-hidden />
+        )}
       </div>
     </div>
   )
 }
 
-const weekDays = (week: number, weekends: boolean): number[] =>
-  Array.from({ length: WEEK }, (_day, i) => week + i).filter((day) => weekends || !isWeekendDay(day))
+const weekDays = (week: number, weekends: boolean): number[] => {
+  if (weekends) return [week, week + 1, week + 2, week + 3, week + 4, week + 5, week + 6]
+  const days: number[] = []
+  for (let i = 0; i < WEEK; i += 1) {
+    const day = week + i
+    if (!isWeekendDay(day)) days.push(day)
+  }
+  return days
+}
+
+/** Counts how many days in `days` (sorted ascending) are strictly less than `target`. */
+function countBefore(days: readonly number[], target: number): number {
+  let count = 0
+  for (const day of days) {
+    if (day >= target) break
+    count += 1
+  }
+  return count
+}
 
 /** One week. Memo keeps the weeks that did not change out of a scroll and of a change to another week. */
 const WeekRow = memo(function WeekRow({
@@ -224,18 +264,30 @@ const WeekRow = memo(function WeekRow({
   onMore: ShowMore
 }): JSX.Element {
   const days = weekDays(week, weekends)
-  /** The columns of the days from `firstDay` to before `endDay`, as far as this week has them. */
-  const columnsOf = ({ firstDay, endDay }: { firstDay: number; endDay: number }): { from: number; to: number } => ({
-    from: days.filter((day) => day < firstDay).length,
-    to: days.filter((day) => day < endDay).length,
-  })
-  const fitted = fitRow(
-    items
-      .map((item) => ({ item, ...columnsOf(item), height: isLine(item) ? LINE : BAR }))
-      .filter((bar) => bar.to > bar.from),
-    { height: room, more: MORE },
-  )
-  const startingIn = Map.groupBy(fitted.bars, (bar) => bar.from)
+  const dayCount = days.length
+  const columnsOf = (firstDay: number, endDay: number): { from: number; to: number } =>
+    weekends
+      ? {
+          from: firstDay <= week ? 0 : firstDay >= week + WEEK ? WEEK : firstDay - week,
+          to: endDay <= week ? 0 : endDay >= week + WEEK ? WEEK : endDay - week,
+        }
+      : { from: countBefore(days, firstDay), to: countBefore(days, endDay) }
+
+  const bars: Bar<DrawnEvent>[] = []
+  for (const item of items) {
+    const { from, to } = columnsOf(item.firstDay, item.endDay)
+    if (to > from) bars.push({ item, from, to, height: isLine(item) ? LINE : BAR })
+  }
+  const fitted = fitRow(bars, { height: room, more: MORE })
+  const startingIn: (PlacedBar<DrawnEvent>[] | undefined)[] = Array.from({ length: dayCount })
+  for (const placed of fitted.bars) {
+    let list = startingIn[placed.from]
+    if (!list) {
+      list = []
+      startingIn[placed.from] = list
+    }
+    list.push(placed)
+  }
 
   const bar = ({ item, from, to, top }: PlacedBar<DrawnEvent>): ReactNode => {
     const props = {
@@ -261,7 +313,7 @@ const WeekRow = memo(function WeekRow({
   const drawDraft = (column: number): ReactNode => {
     if (!draft) return null
     const { kind, item, when } = draft
-    const { from, to } = columnsOf(when)
+    const { from, to } = columnsOf(when.firstDay, when.endDay)
     if (column !== from || to <= from) return null
     let top = 0
     for (let i = from; i < to; i += 1) top = Math.max(top, fitted.filled.get(i) ?? 0)
@@ -278,9 +330,10 @@ const WeekRow = memo(function WeekRow({
     return <DayBar {...props} isStart isEnd />
   }
 
+  const weekNumber = isoWeek(dateOf(days[0] ?? week))
   return (
-    <div className="nt-week" role="row" aria-label={`Week ${isoWeek(dateOf(days[0] ?? week))}`}>
-      {showNumber && <div className="nt-week-number">{isoWeek(dateOf(days[0] ?? week))}</div>}
+    <div className="nt-week" role="row" aria-label={`Week ${weekNumber}`}>
+      {showNumber && <div className="nt-week-number">{weekNumber}</div>}
       {days.map((day, column) => {
         const date = dateOf(day)
         const hidden = fitted.hidden.get(column)
@@ -293,14 +346,10 @@ const WeekRow = memo(function WeekRow({
             aria-current={day === today ? 'date' : undefined}
           >
             <div className="nt-day-top">
-              <div className="nt-day-number">
-                {date.getDate() === 1
-                  ? date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
-                  : date.getDate()}
-              </div>
+              <div className="nt-day-number">{date.getDate() === 1 ? formatMonthDay(date) : date.getDate()}</div>
             </div>
             <div className="nt-day-events">
-              {startingIn.get(column)?.map(bar)}
+              {startingIn[column]?.map(bar)}
               {drawDraft(column)}
               {hidden && (
                 <MoreButton

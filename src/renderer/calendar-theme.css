@@ -330,35 +330,27 @@
   flex-shrink: 0;
 }
 
-.nt-column-event:not(.is-lifted, .is-resizing, .is-new) {
-  container: event / size;
-}
-
 /* Show a whole start time rather than a cut-off range in a narrow day column. */
-@container event (width < 86px) {
-  .ev-end,
-  .ev-time:not(.nt-column-time) {
-    display: none;
-  }
+.nt-column-event.is-narrow .ev-end,
+.nt-column-event.is-narrow .ev-time:not(.nt-column-time) {
+  display: none;
 }
 
 /* Reserve space for the time, including on a stack with calendar swatches. */
-@container event (height < 60px) {
-  .nt-column-title.ev-title {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-  }
+.nt-column-event.is-tight .nt-column-title.ev-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
-@container event (height < 44px) {
-  .nt-column-title.ev-title {
-    -webkit-line-clamp: 1;
-  }
+.nt-column-event.is-compact .nt-column-title.ev-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+}
 
-  .ev-also {
-    display: none;
-  }
+.nt-column-event.is-compact .ev-also {
+  display: none;
 }
 
 /* A title wraps while its event has room for more lines; a short event keeps one line. */
@@ -561,12 +553,16 @@
 }
 
 /*
- * As tall as the grid, and outside its sticky parts: WebKit ignores a place that is out of view from top to
- * bottom, and counts a sticky one where it would be without its stickiness.
+ * As tall as the hours, and outside the sticky parts: WebKit ignores a place that is out of view from top to
+ * bottom, and counts a sticky one where it would be without its stickiness. Fixed to the hours height so an
+ * all-day row height change never lays out all 700+ snap points again.
  */
 .nt-snaps {
   position: absolute;
-  inset: 0;
+  top: 0;
+  inset-inline: 0;
+  height: calc(48 * var(--slot));
+  contain: layout style size;
   pointer-events: none;
 }
 
@@ -592,7 +588,7 @@
 }
 
 .nt-time-grid .nt-column-event {
-  scroll-margin-top: var(--head);
+  scroll-margin-top: var(--head, 86px);
 }
 
 .nt-canvas {
@@ -636,6 +632,7 @@
 
 .nt-days {
   position: relative;
+  contain: layout style;
 }
 
 .nt-column {
@@ -674,6 +671,7 @@
 
 .nt-hours > .nt-days {
   height: calc(48 * var(--slot));
+  contain: layout style size;
 }
 
 /* A line on each full hour. Midnight has none. */
@@ -687,7 +685,7 @@
 /* Its events lie over each other, and never over the next day's. */
 .nt-hours .nt-column {
   z-index: 0;
-  contain: layout style;
+  contain: strict;
 }
 
 /* Where the events are: some of the day stays free at its end, to click in. */
@@ -698,6 +696,7 @@
 
 .nt-hours .nt-column.has-draft {
   z-index: 6;
+  contain: layout style;
 }
 
 .nt-highlight {
@@ -788,6 +787,10 @@
   font-size: clamp(13px, 6 * var(--month-unit), 22px);
 }
 
+.nt-month-title.is-current {
+  color: var(--mc-year-current);
+}
+
 /* Equal rows, so the last week stays inside its month however low the window is. */
 .nt-month-days {
   display: grid;
@@ -821,14 +824,22 @@
 .nt-month .nt-day-top::after {
   content: '';
   display: block;
+  width: 12px;
+  height: 3px;
+}
+
+.nt-month-days > [role='row'] > [role='cell'] {
+  contain: layout size style;
 }
 
 .nt-month .nt-day-number {
   --day-size: min(9 * var(--month-unit), 32px);
-  display: grid;
-  place-items: center;
+  display: block;
   width: var(--day-size);
   height: var(--day-size);
+  line-height: var(--day-size);
+  text-align: center;
+  contain: layout size style;
   border-radius: 50%;
   font-size: clamp(10px, 5.5 * var(--month-unit), 18px);
 }
@@ -1090,7 +1101,7 @@
   transition: opacity calc(var(--mc-d-out) * var(--mc-k)) linear;
 }
 
-.calendar:has(.nt-now-line:hover) .nt-now-time {
+.nt-hours.is-now-hover .nt-now-time {
   opacity: 1;
 }
 
