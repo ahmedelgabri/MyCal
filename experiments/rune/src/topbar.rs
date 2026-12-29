@@ -71,7 +71,11 @@ fn heading(s: &State, t: &Theme, width: f32) -> El {
     };
     let (month, year) = title(s.grid.focus(), narrow);
     let secondary = settings.secondary_title(&s.grid);
-    let height = HEIGHT - 1.0 - if secondary.is_some() { 16.0 } else { 0.0 };
+    let height = if secondary.is_some() {
+        size * 1.15
+    } else {
+        HEIGHT - 1.0
+    };
     let mut line = row()
         .h(height)
         .items_center()
@@ -114,6 +118,7 @@ fn heading(s: &State, t: &Theme, width: f32) -> El {
     }
     match secondary {
         Some(label) => col()
+            .items_start()
             .shrink()
             .min_w(0.0)
             .child(line)
