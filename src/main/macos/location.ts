@@ -26,17 +26,23 @@ interface LocationModule {
   places: (text: string, done: (found: MapPlace[]) => void) => void
 }
 
-/**
- * Asks Core Location from MyCal's own process. Location Services keeps its switch only for an app that
- * Launch Services knows; asked from the EventKit helper, a bare program, the switch went back off.
- */
-export function macModule(file: string): Locator & {
+const decodeDates = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(Schema.Array(SecondaryDateSchema).check(Schema.isBetweenLength(128, 128))),
+)
+
+export interface DateLabels {
   secondaryDates: (
     kind: string,
     language: string,
     first: number,
   ) => Effect.Effect<readonly SecondaryDate[], HelperFailed>
-} {
+}
+
+/**
+ * Asks Core Location from MyCal's own process. Location Services keeps its switch only for an app that
+ * Launch Services knows; asked from the EventKit helper, a bare program, the switch went back off.
+ */
+export function macModule(file: string): Locator & DateLabels {
   let opened: LocationModule | undefined
   const open = Effect.try({
     try: () => {
@@ -59,11 +65,10 @@ export function macModule(file: string): Locator & {
     )
   return {
     secondaryDates: (kind, language, first) =>
-      open.pipe(
-        Effect.map((module) =>
-          Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Array(SecondaryDateSchema)))(
-            module.secondaryDates(kind, language, first),
-          ),
+      Effect.flatMap(open, (module) =>
+        Effect.try({ try: () => module.secondaryDates(kind, language, first), catch: errorMessage }).pipe(
+          Effect.flatMap(decodeDates),
+          Effect.mapError((error) => new HelperFailed({ command: 'secondaryDates', message: errorMessage(error) })),
         ),
       ),
     locate: (ask) => Effect.map(answer(ask ? 'locate' : 'read'), placeOf),

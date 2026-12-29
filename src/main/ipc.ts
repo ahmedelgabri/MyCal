@@ -67,7 +67,7 @@ import { isOldLink } from './engine/migrate'
 import { hashOf } from './engine/tag'
 import { openedLink } from './event-links'
 import { importOf, openedFile, readImportFile, takeOpenedFile } from './import-files'
-import { mainLayer, nativeMac } from './layers'
+import { mainLayer } from './layers'
 import { occurrenceId, type HelperError } from './macos/eventkit'
 import { help, installMenu } from './menu'
 import { unidentified, withPendingWrites, type PendingWrite } from './pending-writes'
@@ -706,7 +706,7 @@ export function prepareIpc(
         }).pipe(Effect.tap(() => Effect.sync(refreshLocalViews))),
     )
     handle('requestMacContacts', () => mac.contactsAccess(true).pipe(Effect.asVoid))
-    handle('secondaryDates', nativeMac.secondaryDates)
+    handle('secondaryDates', mac.secondaryDates)
     // Read when asked for and never stored by the main process: the window keeps it with the sky's setting.
     handle('macPlace', (shouldAsk: boolean) => mac.place(shouldAsk))
     handle('openLocationPrivacySettings', () => desktop.open(MAC_LOCATION_SETTINGS))

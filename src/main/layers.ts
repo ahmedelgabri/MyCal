@@ -426,8 +426,6 @@ const menuBarLayer = Layer.effect(
   }).pipe(Effect.withSpan('layers.menuBar')),
 )
 
-export const nativeMac = macModule(binPath('location.node'))
-
 const MAC_CALENDAR_ACCESS = 'mac-calendar-access'
 
 const macHelperLayer = (testMode: TestMode | null): Layer.Layer<MacHelper, never, EventDb> =>
@@ -447,9 +445,16 @@ const macHelperLayer = (testMode: TestMode | null): Layer.Layer<MacHelper, never
             .saveSetting(MAC_CALENDAR_ACCESS, access)
             .pipe(Effect.ignore({ log: 'Warn', message: 'Not saved: macOS Calendar access' })),
       }
-      return testMode
-        ? yield* makeEventKit(testMode.helper, fakeLocator(testMode.helper), undefined, undefined, undefined, cache)
-        : yield* makeEventKit(binPath('eventkit-helper'), nativeMac, undefined, undefined, undefined, cache)
+      const native = macModule(binPath('location.node'))
+      const helper = yield* makeEventKit(
+        testMode?.helper ?? binPath('eventkit-helper'),
+        testMode ? fakeLocator(testMode.helper) : native,
+        undefined,
+        undefined,
+        undefined,
+        cache,
+      )
+      return { ...helper, secondaryDates: native.secondaryDates }
     }).pipe(Effect.withSpan('layers.macHelper')),
   )
 

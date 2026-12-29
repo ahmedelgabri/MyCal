@@ -5,6 +5,7 @@ import { AsyncResult, Atom } from 'effect/reactivity'
 import type { HijriLanguage, SecondaryCalendar, SecondaryDate } from '../shared/types'
 import { askMain } from './asked-list'
 import { calendar } from './calendar-api'
+import { reported } from './dom-effects'
 import { dayOf } from './grid/days'
 import type { ShownDates } from './kit/window/TopBar'
 import type { Settings } from './settings'
@@ -20,7 +21,7 @@ const dates = Atom.family((block: Block | null) =>
   Atom.make(
     block === null
       ? Effect.succeed(empty)
-      : askMain(calendar.secondaryDates(block.kind, block.language, block.first)).pipe(
+      : reported(askMain(calendar.secondaryDates(block.kind, block.language, block.first))).pipe(
           Effect.map(
             (labels): SecondaryDates =>
               (day) =>

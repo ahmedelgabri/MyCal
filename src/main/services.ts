@@ -19,6 +19,7 @@ import { keyText } from './engine/record'
 import type { FeedService } from './feeds/service'
 import type { GoogleClientStore } from './google-client'
 import type { EventKit } from './macos/eventkit'
+import type { DateLabels } from './macos/location'
 import type { MenuBarEvents } from './menu-bar-events'
 import { withPendingWrites, type WriteQueue } from './pending-writes'
 import { logProblems, Problems } from './problem-logger'
@@ -84,7 +85,7 @@ export class GoogleClientFile extends Context.Service<GoogleClientFile, GoogleCl
   'mycal/GoogleClientFile',
 ) {}
 export class BlockLinks extends Context.Service<BlockLinks, LinkStore>()('mycal/BlockLinks') {}
-export class MacHelper extends Context.Service<MacHelper, EventKit>()('mycal/MacHelper') {}
+export class MacHelper extends Context.Service<MacHelper, EventKit & DateLabels>()('mycal/MacHelper') {}
 export class ProviderAdapters extends Context.Service<ProviderAdapters, Providers>()('mycal/ProviderAdapters') {}
 export class SignIn extends Context.Service<SignIn, SignInPages>()('mycal/SignIn') {}
 /** Notifications, the clipboard and links: real, or recorded in tests. */
