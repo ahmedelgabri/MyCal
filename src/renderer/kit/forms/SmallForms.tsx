@@ -205,7 +205,7 @@ export function BlockForm({
                   key={sourceId}
                   className="grid min-h-8 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-[9px] gap-y-1 rounded-(--mc-r-s) px-1.5 py-[3px] hover:bg-(--mc-hover) has-[label>input:focus-visible]:ring-2 has-[label>input:focus-visible]:ring-(--mc-ring) has-[label>input:focus-visible]:ring-inset"
                 >
-                  <label className="flex min-w-0 cursor-pointer items-center gap-[9px] self-stretch">
+                  <label className="relative flex min-w-0 cursor-pointer items-center gap-[9px] self-stretch">
                     <CalendarCheck
                       checked={mode !== undefined}
                       color={color}

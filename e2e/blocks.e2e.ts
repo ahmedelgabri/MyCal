@@ -61,6 +61,24 @@ function onlyOnTeam(google: FakeGoogle): FakeEvent {
   return found
 }
 
+test('keeps the block dialog in place when selecting calendars down a long list', async ({ page, google }) => {
+  for (let i = 0; i < 20; i += 1) {
+    const id = `travel-${i}`
+    google.calendars.push({ id, summary: `Travel ${i}`, backgroundColor: '#008800', accessRole: 'owner', events: [] })
+  }
+  await signIn(page)
+  await calendarEvents(page, 'Standup').click()
+  await page.getByRole('button', { name: 'Block on…' }).click()
+  const dialog = page.getByRole('dialog')
+  const title = dialog.getByRole('heading', { name: 'Block “Standup”' })
+  await dialog.getByText('Team', { exact: true }).click()
+  await dialog.getByText('Travel 19').click()
+  await expect(dialog.getByRole('button', { name: 'Block on 2 calendars' })).toBeVisible()
+  await expect(title).toBeInViewport({ ratio: 1 })
+  await page.keyboard.press('Tab')
+  await expect(title).toBeInViewport({ ratio: 1 })
+})
+
 test('previews what Team receives before saving a block', async ({ page, google }) => {
   google.calendars[0]?.events.push({
     ...timedEvent('review', 'Design review', 15, 16),
