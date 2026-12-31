@@ -6,6 +6,7 @@ import { useLatestRun } from '../../dom-effects'
 import { Button } from '../Button'
 import { TextField } from '../Field'
 import { Link } from '../Link'
+import { FormDialog, type Close } from './FormDialog'
 
 const APPLE_ACCOUNT = 'https://account.apple.com/account/manage'
 const ICLOUD_PASSWORD_HELP = 'https://support.apple.com/en-us/102654'
@@ -17,6 +18,17 @@ export interface ICloudFormProps {
   onConnected: (account: Account) => void
   reconnect?: Pick<Account, 'id' | 'email'>
   initial?: FormState
+}
+
+export function ReconnectICloudDialog({
+  close,
+  ...props
+}: Omit<ICloudFormProps, 'onConnected'> & { close: Close<Account> }): JSX.Element {
+  return (
+    <FormDialog title="Reconnect iCloud" width="form" onClose={() => close(null)}>
+      <ICloudForm {...props} onConnected={close} />
+    </FormDialog>
+  )
 }
 
 export function ICloudForm({ connect, onConnected, reconnect, initial }: ICloudFormProps): JSX.Element {

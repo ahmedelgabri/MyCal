@@ -8,10 +8,10 @@ import { calendar, type RequestFailed } from './calendar-api'
 import { DeleteRecurring } from './kit/forms/DeleteRecurring'
 import { EventForm } from './kit/forms/EventForm'
 import type { EditorOptions, EditorResult, LocationQuery } from './kit/forms/EventForm'
-import { FormDialog, Question } from './kit/forms/FormDialog'
+import { type GuestChange, GuestQuestion, Question } from './kit/forms/FormDialog'
 import type { Close } from './kit/forms/FormDialog'
 import { GoogleForm, type GoogleSetupResult } from './kit/forms/GoogleForm'
-import { ICloudForm } from './kit/forms/ICloudForm'
+import { ReconnectICloudDialog } from './kit/forms/ICloudForm'
 import { ImportForm } from './kit/forms/ImportForm'
 import type { ImportChoice, ImportOptions } from './kit/forms/ImportForm'
 import { BlockForm, TextPrompt } from './kit/forms/SmallForms'
@@ -43,33 +43,8 @@ export function askDeleteScope(title: string): Effect.Effect<EditScope | null> {
   return openPopup<EditScope>((close) => <DeleteRecurring title={title} onAnswer={close} />)
 }
 
-const EMAIL_GUESTS = {
-  change: 'Email the guests about this change?',
-  invite: 'Email an invitation to the guests?',
-  delete: 'Email the guests that the event is cancelled?',
-}
-
-const ICLOUD_SCHEDULING = {
-  change: 'Change this iCloud meeting?',
-  invite: 'Invite guests to this iCloud meeting?',
-  delete: 'Cancel this iCloud meeting?',
-}
-
-/** iCloud handles its own scheduling. Only Google offers a silent change. */
-export function askEmailGuests(kind: keyof typeof EMAIL_GUESTS, icloud = false): Effect.Effect<boolean | null> {
-  return openPopup<boolean>((close) => (
-    <Question
-      title={icloud ? ICLOUD_SCHEDULING[kind] : EMAIL_GUESTS[kind]}
-      description={
-        icloud ? 'iCloud may notify the guests. MyCal cannot make this change silently.' : 'Google sends the mail.'
-      }
-      answers={[
-        ...(icloud ? [] : [{ label: 'Don’t send', value: false }]),
-        { label: icloud ? 'Continue' : 'Send', value: true, look: 'primary' },
-      ]}
-      onAnswer={close}
-    />
-  ))
+export function askEmailGuests(kind: GuestChange, icloud = false): Effect.Effect<boolean | null> {
+  return openPopup<boolean>((close) => <GuestQuestion kind={kind} icloud={icloud} onAnswer={close} />)
 }
 
 /** Asks before a destructive action, with `note` under the question; answers true only when confirmed. */
@@ -158,13 +133,11 @@ export function openZonePicker(anchor: DOMRect, use24Hour: boolean): Effect.Effe
 
 export function openICloudSetup(reconnect: Pick<Account, 'id' | 'email'>): Effect.Effect<Account | null> {
   return openPopup<Account>((close) => (
-    <FormDialog title="Reconnect iCloud" width="form" onClose={() => close(null)}>
-      <ICloudForm
-        reconnect={reconnect}
-        connect={(email, password, id) => calendar.connectICloud(email, password, id)}
-        onConnected={close}
-      />
-    </FormDialog>
+    <ReconnectICloudDialog
+      reconnect={reconnect}
+      connect={(email, password, id) => calendar.connectICloud(email, password, id)}
+      close={close}
+    />
   ))
 }
 

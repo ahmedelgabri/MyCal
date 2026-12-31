@@ -76,7 +76,7 @@ function Results<T>({
       {results.map((item, i) => (
         <Fragment key={keyOf(item)}>
           {groupOf && (i === 0 || groupOf(item) !== groupOf(results[i - 1] as T)) && (
-            <li role="presentation" className="px-2 pt-2 pb-1 text-[11.5px] text-(--mc-text-3)">
+            <li role="presentation" className="px-2 pt-2 pb-1 text-[11.5px] text-(--mc-text-2)">
               {groupOf(item)}
             </li>
           )}

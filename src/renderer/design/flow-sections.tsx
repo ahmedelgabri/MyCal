@@ -19,16 +19,18 @@ interface Step {
 const PATHS: { name: string; note: string; steps: Step[] }[] = [
   {
     name: 'Start',
-    note: 'The same first step for everyone. Its last line copies a prompt for an AI agent, which then guides the setup: the guide that `mycal skill show` prints.',
-    steps: [{ picture: <Flow.Start /> }],
+    note: 'Welcome on first run, or Add an account from the sidebar. Both can copy the setup guide.',
+    steps: [{ picture: <Flow.Start /> }, { picture: <Flow.StartForOneMoreAccount /> }],
   },
   {
     name: 'Google, signed in from MyCal',
-    note: 'Four steps, then the two steps at the end.',
+    note: 'Once a project is saved, the progress indicator skips its setup steps.',
     steps: [
       { picture: <Flow.GoogleProject /> },
       { picture: <Flow.GoogleValues /> },
+      { picture: <Flow.GoogleValuesNotComplete />, wrong: true },
       { picture: <Flow.GoogleWaiting /> },
+      { picture: <Flow.GoogleWithoutCalendars />, wrong: true },
       { picture: <Flow.GoogleRefused />, wrong: true },
       { picture: <Flow.GoogleCalendars /> },
     ],
@@ -39,13 +41,18 @@ const PATHS: { name: string; note: string; steps: Step[] }[] = [
     steps: [
       { picture: <Flow.DirectICloud /> },
       { picture: <Flow.CheckingICloud /> },
+      { picture: <Flow.ICloudCalendars /> },
       { picture: <Flow.ReconnectICloud />, wrong: true },
     ],
   },
   {
     name: 'A calendar from a link',
-    note: 'One step, then the two steps at the end.',
-    steps: [{ picture: <Flow.Link /> }, { picture: <Flow.LinkIsNoCalendar />, wrong: true }],
+    note: 'Check the address and preview the calendar before adding it.',
+    steps: [
+      { picture: <Flow.LinkBeingRead /> },
+      { picture: <Flow.Link /> },
+      { picture: <Flow.LinkIsNoCalendar />, wrong: true },
+    ],
   },
   {
     name: 'The end, for every path',

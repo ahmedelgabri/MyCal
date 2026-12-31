@@ -12,6 +12,7 @@ import { addDays, startOfDay, startOfWeek } from './dates'
 import { openColorPicker } from './Dialogs'
 import { useScoped, useLatestRun, run } from './dom-effects'
 import { FlowDialog, type PickGroup } from './kit/forms/account-flow/parts'
+import { progress, type Step } from './kit/forms/account-flow/progress'
 import {
   FewSettingsStep,
   type Frame,
@@ -39,38 +40,6 @@ export interface AccountFlowDeps {
   /** Reads the accounts or the links again and draws what changed. */
   refreshAccounts: Effect.Effect<void, RequestFailed>
   loadFeeds: Effect.Effect<void, RequestFailed>
-}
-
-type Step =
-  | { at: 'start' }
-  | { at: 'pick'; groups: PickGroup[]; sub: string; shown: ReadonlySet<string> }
-  | { at: 'google-project' }
-  | { at: 'google-values'; id: string; secret: string; error?: string }
-  | { at: 'google-waiting' }
-  | { at: 'icloud' }
-  | { at: 'google-refused'; answer: string }
-  | { at: 'link'; link: string; reading: boolean; found?: FeedPreview; name?: string; color?: string; wrong?: string }
-  | { at: 'look' }
-  | { at: 'settings' }
-  | { at: 'tips'; calendars: number; events: number }
-
-type Place = Step['at'][]
-
-/**
- * The steps of a path, for the line that says where the user is. A step that is not needed is not on it:
- * skip Google setup if the project is ready. Only the first run ends with settings and tips.
- */
-function pathOf(source: Source, hasClient: boolean, firstRun: boolean): Place[] {
-  const own: Record<Source, Place[]> = {
-    google: [
-      ...(hasClient ? [] : [['google-project'] as Place, ['google-values'] as Place]),
-      ['google-waiting', 'google-refused'],
-      ['pick'],
-    ],
-    icloud: [['icloud'], ['pick']],
-    link: [['link']],
-  }
-  return [['start'], ...own[source], ...(firstRun ? [['look'] as Place, ['settings'] as Place, ['tips'] as Place] : [])]
 }
 
 const FEED_COLOR = '#d99a1c'
@@ -121,12 +90,10 @@ function Steps({
   const latest = useLatestRun()
   const [now] = useState(() => new Date())
 
-  const path = pathOf(source, hasClient, firstRun)
   const frame = (onBack: () => void): Frame => ({
     hour: now.getHours() + now.getMinutes() / 60,
     sky: all.sky,
-    at: path.findIndex((places) => places.includes(step.at)) + 1,
-    of: path.length,
+    ...progress(step.at, source, hasClient, firstRun),
     error: failure?.on === step ? failure.text : undefined,
     onBack,
   })

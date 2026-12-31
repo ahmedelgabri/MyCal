@@ -13,12 +13,13 @@ import { readyMessage } from '../UpdateNotice'
 import { UPDATE } from '../window/story-data'
 import { DeleteRecurring } from './DeleteRecurring'
 import { EventForm } from './EventForm'
-import { Question } from './FormDialog'
+import { GuestQuestion, Question } from './FormDialog'
 import type { Answer } from './FormDialog'
 import { GoogleForm } from './GoogleForm'
 import { ImportForm } from './ImportForm'
 import { SettingsForm } from './SettingsForm'
 import { BlockForm, TextPrompt } from './SmallForms'
+import { PEOPLE, StoryEditor } from './story-editor'
 
 const meta = { title: 'Forms', parameters: { layout: 'fullscreen', a11y: { test: 'error' } } } satisfies Meta
 export default meta
@@ -35,7 +36,7 @@ const MO = { id: 'google:mo', name: 'mo@home.example', from: 'Google' }
 const CALENDARS: CalendarChoice[] = [
   { sourceId: 'google:work', title: 'Work', account: LENA, color: '#3b78e7', specialTypes: true },
   { sourceId: 'google:offsites', title: 'Team offsites', account: LENA, color: '#1e8e5a' },
-  { sourceId: 'icloud:lena/home', title: 'Home', account: LENA_ICLOUD, color: '#e0523d' },
+  { sourceId: 'icloud:lena/home', title: 'Home', account: LENA_ICLOUD, color: '#e0523d', canInvite: true },
   { sourceId: 'icloud:lena/family', title: 'Family', account: LENA_ICLOUD, color: '#8a5cd6' },
 ]
 
@@ -46,12 +47,6 @@ const FIELDS = {
   allDay: false,
   busy: true,
 }
-
-const PEOPLE = [
-  { email: 'jonas@studio.example', name: 'Jonas Sørensen' },
-  { email: 'joanna.meyer@client.example', name: 'Joanna Meyer' },
-  { email: 'mo@home.example', name: 'Mo Johansson' },
-]
 
 /** A new event of one of Google's special types, from the Type list at the top. */
 const kindSteps =
@@ -121,14 +116,8 @@ interface NewEventArgs {
 }
 
 function NewEventForm({ sourceId, withGuest, autoGoogleMeet }: NewEventArgs): JSX.Element {
-  const [guest, setGuest] = useState('')
-  const [location, setLocation] = useState('')
-  const rooms = [
-    { name: 'Studio B', email: 'studio-b@studio.example', free: false },
-    { name: 'Sunroom', email: 'sunroom@studio.example', free: true },
-  ]
   return (
-    <EventForm
+    <StoryEditor
       options={{
         title: 'New event',
         fields: { ...FIELDS, title: '', guests: withGuest ? ['maya@client.example'] : [] },
@@ -137,19 +126,6 @@ function NewEventForm({ sourceId, withGuest, autoGoogleMeet }: NewEventArgs): JS
         autoGoogleMeet,
         creating: true,
       }}
-      onGuestQuery={setGuest}
-      guestSuggestions={PEOPLE.filter((person) =>
-        `${person.name} ${person.email}`.toLowerCase().includes(guest.toLowerCase()),
-      )}
-      onLocationQuery={(query) => setLocation(query?.text.toLowerCase() ?? '')}
-      locationSuggestions={
-        location === ''
-          ? []
-          : [
-              ...('studio b'.includes(location) ? [{ name: 'Studio B', from: 'past' as const }] : []),
-              ...rooms.filter((room) => room.name.toLowerCase().includes(location)),
-            ]
-      }
       close={nothing}
     />
   )
@@ -341,6 +317,40 @@ export const GuestWhileTyping: Story = {
         }),
       ),
     ),
+  ),
+}
+
+export const PlacesAndRooms: Story = {
+  render: (): JSX.Element => <NewEventForm {...NEW_EVENT} />,
+  ...withDialog('New event', (root) =>
+    Effect.tryPromise(async () => {
+      await userEvent.type(within(root).getByRole('combobox', { name: 'Location' }), 'Studio')
+      await expect(await within(root).findByText('144 W 125th St, New York')).toBeVisible()
+      await expect(within(root).getByText('Busy', { selector: 'span' })).toBeVisible()
+    }),
+  ),
+}
+
+export const ICloudGuests: Story = {
+  render: (): JSX.Element => (
+    <EventForm
+      options={{ title: 'Edit event', sourceId: 'icloud:lena/home', calendars: CALENDARS, fields: MOCKUP_EVENT }}
+      guestSuggestions={PEOPLE}
+      close={nothing}
+    />
+  ),
+}
+
+export const ICloudRepeatRestriction: Story = {
+  ...ICloudGuests,
+  ...withDialog('Edit event', (root) =>
+    Effect.tryPromise(async () => {
+      const dialog = within(root)
+      await userEvent.click(dialog.getByRole('combobox', { name: 'Repeat' }))
+      await userEvent.click(await within(root.ownerDocument.body).findByRole('option', { name: 'Every week' }))
+      await userEvent.click(dialog.getByRole('button', { name: 'Save' }))
+      await expect(await dialog.findByText('iCloud meetings with guests cannot repeat in MyCal.')).toBeVisible()
+    }),
   ),
 }
 
@@ -560,14 +570,13 @@ export const DeleteRecurringEvent: Story = {
   render: (): JSX.Element => <DeleteRecurring title="Design review" onAnswer={nothing} />,
 }
 
-export const EmailTheGuests = question(
-  'Email the guests about this change?',
-  [
-    { label: 'Don’t send', value: false },
-    { label: 'Send', value: true, look: 'primary' },
-  ],
-  'Google sends the mail.',
-)
+export const EmailTheGuests: Story = {
+  render: (): JSX.Element => <GuestQuestion kind="change" icloud={false} onAnswer={nothing} />,
+}
+
+export const ICloudGuestChange: Story = {
+  render: (): JSX.Element => <GuestQuestion kind="change" icloud onAnswer={nothing} />,
+}
 
 export const Discard = question('Discard your changes?', [{ label: 'Discard', value: true, look: 'danger' }])
 
@@ -592,7 +601,9 @@ export const ConnectToGoogleAgain: Story = {
   ),
 }
 
-function Settings(): JSX.Element {
+function Settings({ state = 'normal' }: { state?: 'normal' | 'empty' | 'failed' | 'managed' }): JSX.Element {
+  const empty = state === 'empty'
+  const failed = state === 'failed'
   const [settings, setSettings] = useState(DEFAULT_SETTINGS)
   // The theme is the toolbar's: picking one here changes Storybook's, as the app changes the window.
   const [theme, setTheme] = useToolbarTheme()
@@ -615,34 +626,48 @@ function Settings(): JSX.Element {
         installCommandLine: Effect.succeed({ state: 'installed', dir: '/usr/local/bin' }),
         removeCommandLine: Effect.succeed({ state: 'none', dir: '/usr/local/bin' }),
       }}
-      google
-      commandLine={{ state: 'none', dir: '/usr/local/bin' }}
-      accounts={[
-        {
-          id: 'google:lena',
-          name: 'lena@studio.example',
-          detail: 'Google, 3 calendars.',
-          action: { label: 'Sign out', run: nothing },
-        },
-        {
-          id: LENA_ICLOUD.id,
-          name: LENA_ICLOUD.name,
-          detail: 'iCloud, 5 calendars.',
-          action: { label: 'Sign out', run: nothing },
-        },
-        {
-          id: 'ics:dutch',
-          name: 'Dutch holidays',
-          detail: 'From a link, read-only.',
-          action: { label: 'Remove', run: nothing },
-        },
-      ]}
-      project={{ detail: '4821…apps.googleusercontent.com', action: 'Change…' }}
+      google={!empty}
+      start={{ section: empty || failed ? 'Accounts' : 'General' }}
+      updateSaveFailed={failed}
+      commandLine={{ state: state === 'managed' ? 'homebrew' : 'none', dir: '/usr/local/bin' }}
+      accounts={
+        empty
+          ? []
+          : [
+              {
+                id: 'google:lena',
+                name: 'lena@studio.example',
+                detail: 'Google, 3 calendars.',
+                action: { label: 'Sign out', run: nothing },
+              },
+              {
+                id: LENA_ICLOUD.id,
+                name: LENA_ICLOUD.name,
+                detail: failed ? 'iCloud, 5 calendars. Signed out.' : 'iCloud, 5 calendars.',
+                action: { label: 'Sign out', run: nothing },
+              },
+              {
+                id: 'ics:dutch',
+                name: 'Dutch holidays',
+                detail: failed ? 'From a link, read-only. The last read failed.' : 'From a link, read-only.',
+                action: { label: 'Remove', run: nothing },
+              },
+            ]
+      }
+      project={
+        empty
+          ? { detail: 'MyCal has no Google project yet.', action: 'Set up…' }
+          : { detail: '4821…apps.googleusercontent.com', action: 'Change…' }
+      }
       version="0.4.0"
       onClose={nothing}
     />
   )
 }
+
+export const NoAccounts: Story = { render: (): JSX.Element => <Settings state="empty" /> }
+export const AccountErrors: Story = { render: (): JSX.Element => <Settings state="failed" /> }
+export const HomebrewInstall: Story = { render: (): JSX.Element => <Settings state="managed" /> }
 
 /** The switches and lists work. Click a section at the left. */
 export const AllSettings: Story = { render: (): JSX.Element => <Settings /> }
