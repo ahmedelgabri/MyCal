@@ -45,8 +45,9 @@ export function agendaFor(
     .map(({ event }) => event)
     .toSorted((a, b) => Number(b.allDay) - Number(a.allDay) || (starts.get(a) ?? 0) - (starts.get(b) ?? 0))
   const nowMs = now.getTime()
-  const next = items.find(
-    (event) => !event.allDay && event.response !== 'declined' && (starts.get(event) ?? 0) >= nowMs,
-  )
+  const next = items.find((event) => {
+    const untilStart = (starts.get(event) ?? 0) - nowMs
+    return !event.allDay && event.response !== 'declined' && untilStart > 0 && untilStart <= 30 * 60_000
+  })
   return { items, next }
 }

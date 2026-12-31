@@ -153,7 +153,7 @@ export const TOGGLES = {
   },
   showUpNext: {
     label: 'Show Up next',
-    hint: 'Quick actions for the next event today.',
+    hint: 'Show quick actions 30 minutes before the next timed event today.',
     section: 'Layout',
     group: 'Sidebar',
   },

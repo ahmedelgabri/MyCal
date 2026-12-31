@@ -3,13 +3,14 @@ import { describe, expect, it } from 'vitest'
 import type { CalendarEvent } from '../shared/types'
 import { agendaFor } from './agenda'
 
-const now = new Date(2026, 10, 20, 11, 18)
+const at = (hour: number, minute: number): Date => new Date(2026, 10, 20, hour, minute)
+const now = at(11, 18)
 const event: CalendarEvent = {
   sourceId: 'work',
   id: 'meeting',
   title: 'Planning',
-  start: new Date(2026, 10, 20, 12).toISOString(),
-  end: new Date(2026, 10, 20, 13).toISOString(),
+  start: at(12, 0).toISOString(),
+  end: at(13, 0).toISOString(),
   allDay: false,
   busy: true,
   recurring: false,
@@ -39,11 +40,17 @@ describe('today in the sidebar', () => {
       options,
     )
     expect(items).toEqual([day, night, event])
-    expect(next).toBe(event)
+    expect(next).toBeUndefined()
+  })
+
+  it('shows Up next only in the 30 minutes before a timed event, even without a call link', () => {
+    expect(agendaFor([event], at(11, 29), options)).toEqual({ items: [event], next: undefined })
+    expect(agendaFor([event], at(11, 30), options).next).toBe(event)
+    expect(agendaFor([event], at(12, 0), options).next).toBeUndefined()
   })
 
   it('keeps overlapping events distinct, lists copies once, and skips unavailable meetings', () => {
-    const other = { ...event, id: 'call', start: new Date(2026, 10, 20, 11, 45).toISOString() }
+    const other = { ...event, id: 'call', start: at(11, 45).toISOString() }
     const declined = { ...other, id: 'declined', response: 'declined' as const }
     const events = [
       { ...event, id: 'block', sourceId: 'home', title: 'Busy', blockOf: { id: event.id, sourceId: event.sourceId } },
