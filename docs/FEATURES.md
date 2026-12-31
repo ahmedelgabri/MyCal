@@ -88,7 +88,7 @@ State: ✅ works · 🧪 works, but not yet tried with real accounts · ⬜ plan
 | Event reminders | 🧪 | At each event's own alert times, or the calendar's defaults. MyCal reads the event again shortly before; one that moved, was deleted or was declined stays quiet. Settings turns them off. |
 | Before a call | 🧪 | An event with a meeting link notifies one minute before its start, also when it has no alert. |
 | Join and open | 🧪 | A notification has a Join button for a meeting link. A click on it opens MyCal on the event. |
-| Per calendar | 🧪 | "Turn notifications off" in a calendar's right-click menu. Use it if another app already alerts you for that calendar. |
+| Per calendar | 🧪 | Click the bell beside a calendar or choose "Turn notifications off" in its right-click menu. A crossed-out bell stays visible when muted. |
 | Quiet events | ✅ | Blocks, working locations, declined events and events not sent yet never alert. |
 | Check that notifications show | ✅ | Settings, Notifications: "Send a test" shows one now, and "Open macOS settings" opens where macOS allows or blocks them. |
 

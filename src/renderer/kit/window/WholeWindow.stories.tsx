@@ -133,7 +133,12 @@ export const KitchenSink: Story = {
 
 const [MONDAY_STANDUP, , WEDNESDAY_STANDUP] = MOCKUP.WEEK
 /** The week from Monday's standup on, with the hour before it at the top. */
-const MOCKUP_WEEK = { events: MOCKUP.WEEK, colors: MOCKUP.COLORS, show: MONDAY_STANDUP }
+const MOCKUP_WEEK = {
+  events: MOCKUP.WEEK,
+  colors: MOCKUP.COLORS,
+  show: MONDAY_STANDUP,
+  settings: { mutedCalendars: [MOCKUP.HOLIDAYS] },
+}
 
 /** Lena's window of the design mockup, with the holidays unticked. */
 function MockupWindow(props: Partial<ComponentProps<typeof StoryWindow>>): JSX.Element {
@@ -160,6 +165,7 @@ export const UpdateReady: Story = {
 
 /** Select another event, or open Block on… to try a privacy preview without writing to a calendar. */
 export const Agenda: Story = {
+  beforeEach: (): (() => void) => stopClock(new Date(2026, 10, 20, 11, 30)),
   render: (): JSX.Element => (
     <MockupWindow setup={{ ...MOCKUP_WEEK, settings: { sidebarMode: 'agenda' } }} open={MOCKUP.LAUNCH} />
   ),

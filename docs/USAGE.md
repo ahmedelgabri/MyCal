@@ -62,10 +62,11 @@ MyCal updates blocks while it is running. If you quit the app completely, change
 | Move through time | Pan the day and week views with the trackpad; scroll the month and year views. |
 | Go to a date or find a command | `⌘K`, then type, for example "next friday". |
 | Get the newest changes | MyCal asks the accounts by itself, also each time its window gets the focus. `⌘R` asks all of them now. Without a connection, MyCal shows the events it holds and sends your changes when the connection is back. |
+| Mute one calendar | Hover over it in the sidebar and click the bell beside the color circle. Click the crossed-out bell to turn notifications back on. |
 | Get notified | At each event's alert times, and one minute before an event with a meeting link, with a Join button. "Send a test" in Settings, Notifications checks that macOS shows them. |
 | See declined invitations | They are hidden. "Show declined events" in Settings, Events shows them. |
 | Change the look | **Settings → Appearance** lets you choose a theme (Classic, Daylight, Pebble or Dial), light or dark mode, the Dock icon, sky and animations. |
-| Change the layout | Use **Settings → Layout** to put the sidebar on either side, choose Calendars or Agenda, and show or hide Up next. |
+| Change the layout | Use **Settings → Layout** to put the sidebar on either side, choose Calendars or Agenda, and show or hide **Up next**. It appears 30 minutes before the next timed event today. |
 | Report a problem | Help > Copy Debug Info, then Help > Report a Problem…. The info holds no events, calendar names or addresses. |
 
 ### Calendar link setup
