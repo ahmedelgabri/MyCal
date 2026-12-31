@@ -639,12 +639,13 @@ fn calendar_row(s: &State, t: &Theme, choice: &Choice) -> El {
     };
     let (id, own, painted) = (choice.id.clone(), choice.id.clone(), choice.id.clone());
     let title = choice.title.as_str();
+    let width = ROOM - 2.0 * BUTTON - 4.0;
     let toggle = pressable(t, format!("show-{id}"), title, move |s, _| {
         s.toggle_calendar(&id)
     })
     .role("checkbox")
     .checked(on)
-    .w(ROOM - 26.0)
+    .w(width)
     .px(6.0)
     .py(5.0)
     .gap(8.0)
@@ -654,7 +655,7 @@ fn calendar_row(s: &State, t: &Theme, choice: &Choice) -> El {
         title,
         t.font(13.0, 400.0),
         t.text,
-        ROOM - 26.0 - 12.0 - 22.0,
+        width - 12.0 - 22.0,
     ));
     let menu = move |s: &mut State, at: PointerEvent, _: &mut Tx| {
         let row = [at.window_x - at.x, at.window_y - at.y, at.w, at.h];
@@ -677,15 +678,35 @@ fn calendar_row(s: &State, t: &Theme, choice: &Choice) -> El {
                 .fill(t.canvas)
                 .child(el().size(10.0, 10.0).radius(5.0).fill(color)),
         );
-    let paint = pressable(t, key, format!("Change color of {title}"), open)
-        .focusable(false)
-        .size(BUTTON, BUTTON)
-        .mr(4.0)
-        .center()
-        .radius(4.0)
-        .hover(t.selected)
-        .help("Change color")
-        .child(dot);
+    let action = |button: El, help: &str, content: El, always: bool| {
+        let button = button
+            .size(BUTTON, BUTTON)
+            .center()
+            .radius(4.0)
+            .hover(t.selected)
+            .help(help)
+            .child(content);
+        el().child(button)
+            .group_opacity(if always { 1.0 } else { 0.0 }, 1.0)
+    };
+    let paint = pressable(t, key, format!("Change color of {title}"), open).mr(4.0);
+    let muted = s.prefs.settings.muted_calendars.contains(&choice.id);
+    let label = crate::menus::mute_label(muted);
+    let source = choice.id.clone();
+    let mute = pressable(
+        t,
+        format!("mute-{source}"),
+        format!("{label} for {title}"),
+        move |s, _| {
+            s.toggle_muted(&source);
+        },
+    );
+    let sign = if muted {
+        &icons::MUTED_BELL
+    } else {
+        &icons::BELL
+    };
+    let bell = icon(sign, 16.0).color(t.text_2).group_color(t.text);
     row()
         .key(format!("row-{}", choice.id))
         .w(ROOM)
@@ -695,5 +716,6 @@ fn calendar_row(s: &State, t: &Theme, choice: &Choice) -> El {
         .hover(t.hover)
         .on_secondary_press_local(menu)
         .child(toggle)
-        .child(el().child(paint).group_opacity(0.0, 1.0))
+        .child(action(mute.hover_group(), label, bell, muted))
+        .child(action(paint, "Change color", dot, false))
 }

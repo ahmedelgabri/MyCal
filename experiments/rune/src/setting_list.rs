@@ -179,7 +179,7 @@ toggles! {
         "Uses where this Mac is. When off: 6:00 to 19:30.",
     );
     SHOW_UP_NEXT = show_up_next, Spec::new(
-        "showUpNext", At::Layout, "Sidebar", "Show Up next", "Quick actions for the next event today.",
+        "showUpNext", At::Layout, "Sidebar", "Show Up next", "Show quick actions 30 minutes before the next timed event today.",
     );
     SIDEBAR_HIDDEN = sidebar_hidden, Spec::new("sidebarHidden", At::Layout, "Sidebar", "Hide sidebar", "");
     REVEAL_SIDEBAR_AT_EDGE = reveal_sidebar_at_edge, Spec::new(

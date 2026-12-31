@@ -945,6 +945,19 @@ fn the_first_start_welcomes_once() {
 }
 
 #[test]
+fn the_sidebar_bell_mutes_only_its_calendar_without_hiding_it() {
+    let mut window = Window::new(&json!([]));
+    window.answer("setNotifications", Value::Null);
+    window.click("Turn notifications off for Work");
+    let told = window.answer("setNotifications", Value::Null);
+    assert_eq!(told[0]["muted"], json!(["google:lena/work"]));
+    assert!(!window.rt.state.prefs.hidden.contains("google:lena/work"));
+    window.click("Turn notifications on for Work");
+    let told = window.answer("setNotifications", Value::Null);
+    assert_eq!(told[0]["muted"], json!([]));
+}
+
+#[test]
 fn a_switch_in_settings_is_kept_and_told() {
     let mut window = Window::new(&json!([]));
     window.answer("setNotifications", Value::Null);
@@ -1351,6 +1364,19 @@ fn the_row_of_whole_days_waits_until_the_days_rest() {
     window.rt.frame(0.2);
     window.rt.frame(1.0);
     assert!(window.rt.state.row.now > low);
+}
+
+#[test]
+fn up_next_shows_only_in_the_half_hour_before_an_event() {
+    let mut window = Window::new(&json!([event("Lunch", 12, &json!({}))]));
+    for (now, shown) in [(at(11, 29), false), (at(11, 30), true), (at(12, 0), false)] {
+        window.rt.update(move |s, _| {
+            s.now = now;
+            s.redraw();
+        });
+        window.draw();
+        assert_eq!(window.shows("Up next"), shown, "at {now}");
+    }
 }
 
 #[test]

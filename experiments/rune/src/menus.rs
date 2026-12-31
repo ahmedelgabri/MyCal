@@ -30,7 +30,19 @@ fn toggle(ids: &mut Vec<String>, id: &str) {
     }
 }
 
+pub fn mute_label(muted: bool) -> &'static str {
+    if muted {
+        "Turn notifications on"
+    } else {
+        "Turn notifications off"
+    }
+}
+
 impl State {
+    pub fn toggle_muted(&mut self, id: &str) {
+        self.change_settings(|all| toggle(&mut all.muted_calendars, id));
+    }
+
     pub fn view_menu(&self) -> Vec<Row> {
         let days = self.prefs.settings.day_count;
         View::ALL
@@ -183,13 +195,7 @@ impl State {
             .into(),
         );
         let muted = has(&settings.muted_calendars);
-        let label = if muted {
-            "Turn notifications on"
-        } else {
-            "Turn notifications off"
-        };
-        let mute = on(|s, id| s.change_settings(|all| toggle(&mut all.muted_calendars, id)));
-        rows.push(Item::new(label, mute).into());
+        rows.push(Item::new(mute_label(muted), on(Self::toggle_muted)).into());
         let label = if has(&settings.menu_bar_hidden) {
             "Show in menu bar"
         } else {

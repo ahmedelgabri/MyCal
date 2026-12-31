@@ -101,7 +101,10 @@ fn items(s: &State) -> Vec<(&Entry, &Event)> {
 
 pub fn next(s: &State) -> Option<(&Entry, &Event)> {
     items(s).into_iter().find(|(entry, event)| {
-        !event.all_day && event.response != Some(Reply::Declined) && entry.start >= s.now
+        !event.all_day
+            && event.response != Some(Reply::Declined)
+            && entry.start > s.now
+            && entry.start - s.now <= chrono::Duration::minutes(30)
     })
 }
 
