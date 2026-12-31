@@ -711,13 +711,23 @@ a:not([class]) {
   text-decoration: line-through;
 }
 
+.calendar-mute,
 .calendar-color {
   flex: none;
   width: 22px;
   height: 22px;
-  margin-right: 4px;
   border-radius: 4px;
-  visibility: hidden;
+  opacity: 0;
+}
+
+.calendar-mute {
+  display: grid;
+  place-items: center;
+  color: var(--text-2);
+}
+
+.calendar-color {
+  margin-right: 4px;
   position: relative;
 }
 
@@ -732,13 +742,15 @@ a:not([class]) {
     0 0 0 2.5px var(--ev);
 }
 
-.account:hover .calendar-color,
-.calendar-color:focus-visible {
-  visibility: visible;
+.account:is(:hover, :has(:focus-visible)) :is(.calendar-mute, .calendar-color),
+.calendar-mute[data-muted] {
+  opacity: 1;
 }
 
+.calendar-mute:hover,
 .calendar-color:hover {
   background: var(--active);
+  color: var(--text);
 }
 
 .mini {

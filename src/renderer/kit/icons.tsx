@@ -49,6 +49,7 @@ export const LinkIcon = icon(
   'M7 9a2.8 2.8 0 0 0 4 0l2-2a2.8 2.8 0 0 0-4-4l-.8.8M9 7a2.8 2.8 0 0 0-4 0l-2 2a2.8 2.8 0 0 0 4 4l.8-.8',
 )
 export const Bell = icon('M4 11V7.5a4 4 0 0 1 8 0V11l1.2 1.5H2.8zM6.5 14h3')
+export const MutedBell = icon('M2 2l12 12M6 4a4 4 0 0 1 6 3.5V10M4 6v5l-1.2 1.5H10M6.5 14h3')
 export const Keys = icon(
   'M3.5 4h9a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM4.5 7h.01M7 7h.01M9.5 7h.01M12 7h.01M5 9.5h6',
 )

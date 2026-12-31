@@ -46,7 +46,7 @@ interface Props {
   /** A right-click on a calendar row in the sidebar. */
   onCalendarMenu: (sourceId: string, anchor: DOMRect) => void
   schedule: ScheduleProps
-  sources: CalendarSourcesProps
+  sources: Omit<CalendarSourcesProps, 'mutedCalendars'>
   /** Whether the accounts can be reached, for the line at the bottom of the sidebar. */
   sync: Atom.Atom<SyncStatus>
   /** True while a refresh the user asked for runs. */
@@ -305,7 +305,7 @@ export function App(props: Props): JSX.Element {
                 <AddAccount onAdd={props.sources.onAdd} />
               </div>
               <div className="sidebar-scroll" id="calendar-sources">
-                <CalendarSources {...props.sources} />
+                <CalendarSources {...props.sources} mutedCalendars={all.mutedCalendars} />
               </div>
             </>
           )}

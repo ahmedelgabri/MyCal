@@ -12,9 +12,14 @@ export const toggled = (ids: readonly string[], id: string): string[] =>
  * The calendar list's props that stories share: a group's calendars fold away and come back, and the
  * actions that would leave the list do nothing.
  */
-export function useStoryListProps(): Omit<CalendarListProps, 'isVisible' | 'colorOf' | 'onToggle'> {
+export function useStoryListProps(
+  initialMuted: readonly string[] = [],
+): Omit<CalendarListProps, 'isVisible' | 'colorOf' | 'onToggle'> {
+  const [mutedCalendars, setMuted] = useState(initialMuted)
   const [collapsed, setCollapsed] = useState<string[]>([])
   return {
+    mutedCalendars,
+    onToggleMuted: (id) => setMuted((now) => toggled(now, id)),
     isCollapsed: (key) => collapsed.includes(key),
     onCollapse: (key) => {
       setCollapsed((now) => toggled(now, key))

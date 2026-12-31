@@ -18,6 +18,7 @@ import type { BindDrag, DragProps } from '../../drag-order'
 import type { SidebarGroup } from '../../sidebar-order'
 import { macAccountName } from '../../sources'
 import { ContactLine } from '../forms/ContactLine'
+import { Bell, MutedBell } from '../icons'
 import { SearchList } from '../SearchList'
 
 const belongsTo = (sourceId: string, accountId: string): boolean =>
@@ -25,6 +26,8 @@ const belongsTo = (sourceId: string, accountId: string): boolean =>
 
 /** What the calendar list shows of each calendar, and what its rows and buttons do. */
 export interface CalendarListProps {
+  mutedCalendars: readonly string[]
+  onToggleMuted: (sourceId: string) => void
   isVisible: (sourceId: string) => boolean
   colorOf: (sourceId: string) => string
   /** Shows or hides a calendar. */
@@ -115,6 +118,8 @@ function ImportButton({
 }
 
 function CalendarRow({
+  mutedCalendars,
+  onToggleMuted,
   isVisible,
   onToggle,
   id,
@@ -122,13 +127,15 @@ function CalendarRow({
   color,
   onColor,
   drag,
-}: Pick<CalendarListProps, 'isVisible' | 'onToggle' | 'onColor'> & {
+}: Pick<CalendarListProps, 'isVisible' | 'onToggle' | 'onColor' | 'mutedCalendars' | 'onToggleMuted'> & {
   id: string
   title: string
   color: string
   /** Absent where the row is dragged with what is around it. */
   drag?: DragProps
 }): JSX.Element {
+  const muted = mutedCalendars.includes(id)
+  const label = muted ? 'Turn notifications on' : 'Turn notifications off'
   return (
     // The sidebar's right-click menu finds the calendar by data-source-id.
     <li className="account" data-source-id={id} style={{ '--ev': drawable(color) } as CSSProperties} {...drag}>
@@ -147,6 +154,16 @@ function CalendarRow({
             {title}
           </span>
         </span>
+      </button>
+      <button
+        type="button"
+        className="calendar-mute"
+        data-muted={muted ? '' : undefined}
+        title={label}
+        aria-label={`${label} for ${title}`}
+        onClick={() => onToggleMuted(id)}
+      >
+        {muted ? <MutedBell /> : <Bell />}
       </button>
       <button
         type="button"

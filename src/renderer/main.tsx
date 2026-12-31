@@ -250,6 +250,10 @@ const actions = createEventActions({
 const toggled = (ids: readonly string[], sourceId: string): string[] =>
   ids.includes(sourceId) ? ids.filter((id) => id !== sourceId) : [...ids, sourceId]
 
+const toggleMuted = (sourceId: string): void => {
+  settings.update({ mutedCalendars: toggled(settings.get().mutedCalendars, sourceId) })
+}
+
 const menus = createContextMenus({
   actions,
   deleteKey: () => displayKey(resolveShortcuts(settings.get().shortcuts).deleteEvent),
@@ -268,9 +272,7 @@ const menus = createContextMenus({
     run(renameFeed(sourceId))
   },
   isMuted: (sourceId) => settings.get().mutedCalendars.includes(sourceId),
-  toggleMuted: (sourceId) => {
-    settings.update({ mutedCalendars: toggled(settings.get().mutedCalendars, sourceId) })
-  },
+  toggleMuted,
   isInMenuBar: (sourceId) => !settings.get().menuBarHidden.includes(sourceId),
   toggleInMenuBar: (sourceId) => {
     settings.update({ menuBarHidden: toggled(settings.get().menuBarHidden, sourceId) })
@@ -524,6 +526,7 @@ flushSync(() => {
           onRemoveFeed: (feed) => {
             run(removeFeed(feed))
           },
+          onToggleMuted: toggleMuted,
           onColor: (sourceId, anchor) => {
             run(changeColor(sourceId, anchor))
           },

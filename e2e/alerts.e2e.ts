@@ -1,7 +1,26 @@
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 
-import { expect, test } from './app'
+import { chooseFromMenu, EMAIL, expect, signIn, test } from './app'
+
+test('the sidebar bell and calendar menu share the saved mute setting', async ({ page }) => {
+  await signIn(page)
+  const row = page.locator(`[data-source-id$="/${EMAIL}"]`)
+  const calendar = row.getByRole('checkbox')
+  const mute = row.getByRole('button', { name: /^Turn notifications off/u })
+  const unmute = row.getByRole('button', { name: /^Turn notifications on/u })
+  await row.hover()
+  await expect(mute).toHaveCSS('opacity', '1')
+  await mute.click()
+  await expect(calendar).toBeChecked()
+  await page.reload()
+  await page.getByRole('main').hover()
+  await expect(unmute).toHaveCSS('opacity', '1')
+  await calendar.click({ button: 'right' })
+  await chooseFromMenu(page, ['Turn notifications on'])
+  await page.getByRole('main').hover()
+  await expect(mute).toHaveCSS('opacity', '0')
+})
 
 test('alert and menu bar choices survive rapid changes for starts without a window', async ({ app, page }) => {
   const stored = (name: string): unknown => {

@@ -439,7 +439,7 @@ export function StoryWindow({
   })
   const [month, setMonth] = useState<Date | null>(null)
   const [order, setOrder] = useState<string[]>([])
-  const listProps = useStoryListProps()
+  const listProps = useStoryListProps(calendar.settings.mutedCalendars)
   const root = useRef<HTMLDivElement>(null)
   const [sidebarHidden, setSidebarHidden] = useState(bare)
   const right = (side ?? look.sidebar) === 'right'

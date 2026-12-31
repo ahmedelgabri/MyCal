@@ -47,7 +47,7 @@ const LISTED = {
 function Sidebar({ errors = [], mac }: { errors?: SourceError[]; mac: MacCalendars }): JSX.Element {
   const [hidden, setHidden] = useState<string[]>(['mac:family'])
   const [order, setOrder] = useState<string[]>([])
-  const listProps = useStoryListProps()
+  const listProps = useStoryListProps(['ics:holidays'])
   return (
     <aside className="sidebar" style={{ width: 248, height: '100vh', paddingTop: 12 }}>
       <div className="sidebar-fixed">
@@ -72,7 +72,7 @@ function Sidebar({ errors = [], mac }: { errors?: SourceError[]; mac: MacCalenda
   )
 }
 
-/** Click a calendar to show or hide it. Drag a group, or a calendar inside its group, to order them. */
+/** Click a calendar to show or hide it, or its bell to mute or unmute it. Drag a group, or a calendar inside its group, to order them. */
 export const Calendars: Story = {
   render: (): JSX.Element => <Sidebar mac={{ access: 'granted', calendars: LISTED.mac }} />,
 }
