@@ -1,7 +1,7 @@
 import { useState, type JSX } from 'react'
 
 import { agendaFor } from '../../src/renderer/agenda'
-import { addDays } from '../../src/renderer/dates'
+import { addDays, formatTime } from '../../src/renderer/dates'
 import { localDate, slotStart } from '../../src/renderer/editing'
 import { isDayFirst, parseDate } from '../../src/renderer/go-to-date'
 import { Key } from '../../src/renderer/kit/Chip'
@@ -10,11 +10,12 @@ import { TextField } from '../../src/renderer/kit/Field'
 import { Glass } from '../../src/renderer/kit/icons'
 import { Agenda } from '../../src/renderer/kit/window/Agenda'
 import { MiniMonth } from '../../src/renderer/kit/window/MiniMonth'
-import { COLORS, MOCKUP_NOW, WEEK } from '../../src/renderer/kit/window/story-data'
+import { COLORS, UP_NEXT_NOW, WEEK } from '../../src/renderer/kit/window/story-data'
 import { DEFAULT_SETTINGS } from '../../src/renderer/settings'
 import { CliPreview } from './CliPreview'
 
-const times = ['09:00', '11:18', '15:45'].map((time) => ({ value: time, label: time }))
+const initialTime = formatTime(UP_NEXT_NOW, true, 'en-GB')
+const times = ['09:00', initialTime, '15:45'].map((time) => ({ value: time, label: time }))
 const sources = {
   isVisible: () => true,
   orderOf: (id: string) => Object.keys(COLORS).indexOf(id),
@@ -35,8 +36,8 @@ function AgendaPreview({ live, time, now, nextTitle, onTimeChange }: AgendaProps
     <section className="marketing-feature marketing-agenda">
       <h2>See what’s next.</h2>
       <p>
-        Keep today’s agenda beside your week. Hide the sidebar and your next event stays in view, with a Join button for
-        calls.
+        Keep today’s agenda beside your week. Up next appears 30 minutes before an event, even with the sidebar hidden.
+        For calls, it includes a Join button.
       </p>
       {live && (
         <div className="marketing-sample">
@@ -70,7 +71,7 @@ function AgendaPreview({ live, time, now, nextTitle, onTimeChange }: AgendaProps
 
 function DatePreview({ live }: { live: boolean }): JSX.Element {
   const [query, setQuery] = useState('next Friday')
-  const date = parseDate(query, MOCKUP_NOW, isDayFirst())
+  const date = parseDate(query, UP_NEXT_NOW, isDayFirst())
   const pick = (day: Date): void => setQuery(localDate(day))
   return (
     <section className="marketing-feature marketing-dates">
@@ -96,7 +97,7 @@ function DatePreview({ live }: { live: boolean }): JSX.Element {
             {date ? date.toLocaleDateString(undefined, { dateStyle: 'full' }) : 'Try a date like “27 Nov”.'}
           </output>
           <MiniMonth
-            month={date ?? MOCKUP_NOW}
+            month={date ?? UP_NEXT_NOW}
             highlighted={date && { start: date, end: addDays(date, 1) }}
             weekStart={DEFAULT_SETTINGS.weekStart}
             showWeekNumbers
@@ -111,8 +112,8 @@ function DatePreview({ live }: { live: boolean }): JSX.Element {
 }
 
 export function Showcase({ live }: { live: boolean }): JSX.Element {
-  const [time, setTime] = useState('11:18')
-  const now = slotStart(localDate(MOCKUP_NOW), time)
+  const [time, setTime] = useState(initialTime)
+  const now = slotStart(localDate(UP_NEXT_NOW), time)
   const { items, next } = agendaFor(WEEK, now, { ...sources, showDeclined: false })
   return (
     <div className="marketing-features wrap">

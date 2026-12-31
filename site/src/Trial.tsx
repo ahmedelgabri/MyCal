@@ -19,7 +19,7 @@ import {
   HOLIDAYS,
   LAUNCH,
   LISTED,
-  MOCKUP_NOW,
+  UP_NEXT_NOW,
   THREE_WEEKS,
   WEEK,
 } from '../../src/renderer/kit/window/story-data'
@@ -51,7 +51,7 @@ function Commands({
 }): JSX.Element {
   const [query, setQuery] = useState('')
   const commands = commandsFor(query, {
-    now: MOCKUP_NOW,
+    now: UP_NEXT_NOW,
     dayFirst: isDayFirst(),
     dayCount: DAYS,
     people: false,
@@ -179,7 +179,7 @@ export function Trial(): JSX.Element {
         controls={controls}
       />
       {kind === 'commands' && handle.current && (
-        <Commands calendar={handle.current} newEvent={() => controls.onNewEvent(MOCKUP_NOW)} close={close} />
+        <Commands calendar={handle.current} newEvent={() => controls.onNewEvent(UP_NEXT_NOW)} close={close} />
       )}
       {kind === 'meeting' && (
         <Dialog title="Meeting preview" closeButton onClose={close}>

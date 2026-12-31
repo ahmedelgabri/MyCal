@@ -165,7 +165,7 @@ export const UpdateReady: Story = {
 
 /** Select another event, or open Block on… to try a privacy preview without writing to a calendar. */
 export const Agenda: Story = {
-  beforeEach: (): (() => void) => stopClock(new Date(2026, 10, 20, 11, 30)),
+  beforeEach: (): (() => void) => stopClock(MOCKUP.UP_NEXT_NOW),
   render: (): JSX.Element => (
     <MockupWindow setup={{ ...MOCKUP_WEEK, settings: { sidebarMode: 'agenda' } }} open={MOCKUP.LAUNCH} />
   ),

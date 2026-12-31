@@ -4,7 +4,7 @@ import type { JSX } from 'react'
 
 import { stopClock } from '../../.storybook/look'
 import { useToolbarTheme } from '../../.storybook/toolbar-theme'
-import { MOCKUP_NOW } from '../../src/renderer/kit/window/story-data'
+import { UP_NEXT_NOW } from '../../src/renderer/kit/window/story-data'
 import { Marketing as Page } from './Marketing'
 import { Trial } from './Trial'
 
@@ -22,6 +22,6 @@ function Site(): JSX.Element {
 }
 
 export const Marketing: Story = {
-  beforeEach: (): (() => void) => stopClock(MOCKUP_NOW),
+  beforeEach: (): (() => void) => stopClock(UP_NEXT_NOW),
   render: (): JSX.Element => <Site />,
 }

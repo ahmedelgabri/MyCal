@@ -8,7 +8,7 @@ import { hydrateRoot } from 'react-dom/client'
 
 import { stopClock } from '../../.storybook/look'
 import { reported, useScoped } from '../../src/renderer/dom-effects'
-import { MOCKUP_NOW } from '../../src/renderer/kit/window/story-data'
+import { UP_NEXT_NOW } from '../../src/renderer/kit/window/story-data'
 import { DEFAULT_SETTINGS } from '../../src/renderer/settings'
 import { loadThemeFonts } from '../../src/renderer/theme-fonts'
 import { Marketing } from './Marketing'
@@ -42,5 +42,5 @@ const root = document.querySelector('#root')
 if (!root) throw new Error('Missing #root in index.html')
 
 // Today, the now line and the agenda must agree on the same fictional Friday.
-stopClock(MOCKUP_NOW)
+stopClock(UP_NEXT_NOW)
 hydrateRoot(root, <Site />)

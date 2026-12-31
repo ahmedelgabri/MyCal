@@ -38,7 +38,7 @@ test('the CLI preview switches between a day, the next event and a JSON pipeline
 
   await cli.getByRole('radio', { name: 'Today' }).press('ArrowRight')
   await expect(cli).toContainText('mycal next')
-  await expect(result).toHaveText('Work 12:00–13:00 in 42 min Launch planning')
+  await expect(result).toHaveText('Work 12:00–13:00 in 30 min Launch planning')
 
   await cli.getByRole('radio', { name: 'JSON' }).click()
   await expect(cli).toContainText('mycal next --json')
