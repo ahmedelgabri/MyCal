@@ -79,6 +79,8 @@ export function MonthGrid({ ref, opens, settings, items, draft, report, onMore }
     const el = scroller.current
     if (!el) return
     if (measure || at.row === 0) {
+      // Before the CSS loads in WebKit, sizing the rows makes the grid snap to the first buffered week.
+      if (at.row === 0 && getComputedStyle(el).overflowY === 'visible') return
       if (el.clientHeight === 0) return
       const nextRow = partOf(el.clientHeight, ROWS)
       if (nextRow !== at.row) {

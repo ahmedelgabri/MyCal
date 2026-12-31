@@ -168,13 +168,25 @@ test('stays where it is when a control at its edge takes the focus', async ({ pa
   expect(await at()).toEqual(before)
 })
 
-test('opens on the morning, also when the styles come after the first draw', async ({ page }) => {
-  // WebKit runs the script without them.
+/** WebKit can draw the grid before the stylesheet arrives. */
+async function reloadWithLateStyles(page: Page): Promise<void> {
   await page.route('**/*.css', async (route) => {
     await setTimeout(300)
     await route.fallback()
   })
   await page.reload()
+}
+
+test('opens on the current month when the styles come after the first draw', async ({ page }) => {
+  await page.keyboard.press('m')
+  const today = page.locator(`[data-month-scroll] [data-date="${day(0)}"]`)
+  await expect(today).toBeInViewport()
+  await reloadWithLateStyles(page)
+  await expect(today).toBeInViewport()
+})
+
+test('opens on the morning, also when the styles come after the first draw', async ({ page }) => {
+  await reloadWithLateStyles(page)
   const grid = page.locator(GRID)
   const hour = page.locator(`${GRID} .nt-hours`)
   // Half past seven of the 24 hours is at the top.
