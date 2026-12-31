@@ -16,12 +16,12 @@ It is a separate app with an orange icon. MyCal and MyCal Next stay as they are,
 
 MyCal Alpha copies the events, accounts and settings of MyCal. It changes nothing in MyCal. After that the two are independent, like two Macs with the same accounts.
 
-- macOS asks again for access to contacts, notifications and your location.
+- macOS may ask separately for Contacts, notifications and location. MyCal Alpha does not request access to macOS Calendars.
 - An account can ask you to sign in again.
 - Each open app shows its own notifications, so you can see one two or three times. Quit the other apps, or turn their notifications off in System Settings.
 - **An event you changed offline in MyCal** shows in MyCal Alpha after MyCal is online and has sent it. Open MyCal online once before you remove it, or that change is lost.
 
-No MyCal on this Mac? Then MyCal Alpha starts empty, and you add your accounts as usual.
+If you used **Calendars on this Mac**, [connect the accounts directly](USAGE.md#upgrading-to-mycal-2). MyCal Alpha does not import those calendars. If MyCal is not installed, MyCal Alpha starts empty.
 
 [What is different](../experiments/rune/README.md#what-is-different-from-mycal).
 

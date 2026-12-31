@@ -1,6 +1,6 @@
 # Architecture
 
-MyCal is an Electron app with two processes. The **main process** owns every account, token, file and network call. The **window** (the renderer) draws the calendar and asks the main process for everything through one typed API. A **Swift helper** talks to macOS Contacts, and a native **location module** asks macOS where the Mac is.
+This page describes the Electron app. The **main process** owns accounts, tokens, files and network calls. The **window** (React) uses a typed API to request calendar data. [MyCal Next](TAURI.md) and [MyCal Alpha](../experiments/rune/README.md) use a shared Rust backend. All three connect directly to Google and iCloud and read iCal subscriptions. None reads calendars through macOS.
 
 This page has only what no one file says: how the parts connect, and the rules that cross files. The reasons are in [DECISIONS.md](DECISIONS.md). How to run, build and release is in [DEVELOPMENT.md](DEVELOPMENT.md) and [RELEASING.md](RELEASING.md). The traps in Effect are in [EFFECT.md](EFFECT.md).
 
@@ -16,11 +16,12 @@ flowchart LR
   window["Window<br/>React"] --> preload["Preload<br/>window.calendarBridge"]
   preload <--> ipc
   cli["mycal command"] -- "mycal.sock" --> ipc
-  services --> net(["Google, iCloud CalDAV,<br/>iCal links"])
-  services --> helper["Contacts helper<br/>Swift, child process"] --> mac(["macOS Contacts,<br/>Location, Maps"])
-  services --> locator["Location module<br/>Node-API"] --> mac
+  services <--> accounts(["Google Calendar<br/>iCloud CalDAV"])
+  services --> feeds(["iCal subscriptions<br/>read only"])
+  services --> helper["Swift helper"] --> contacts(["macOS Contacts"])
+  services --> locator["Node-API module"] --> location(["Core Location<br/>Apple Maps"])
   services --> bar(["Menu bar, Dock,<br/>notifications"])
-  services -. "encrypts secrets" .-> keychain[("macOS Keychain")]
+  services -.-> keychain[("macOS Keychain")]
   ipc -. "update feed and signed app" .-> releases(["GitHub Releases"])
 ```
 
@@ -28,13 +29,13 @@ The linter holds the import boundaries between these parts (the window, the serv
 
 ## Calendars by kind
 
-A source ID names one calendar, and its start says the kind (`src/shared/sources.ts`). Each handler in `ipc.ts` uses this to find the part that does the work.
+A source ID identifies a calendar. Its prefix selects the handler in `ipc.ts` (see `src/shared/sources.ts`). The CLI ignores saved `mac:` IDs. Connecting the same account directly gives its calendars new IDs.
 
-| Kind      | Events come from          | Writes go to                            |
-| --------- | ------------------------- | --------------------------------------- |
-| Google    | `events.db`, then Google  | The write queue                         |
-| iCloud    | `events.db`, then CalDAV  | The write queue, or the account at once |
-| iCal link | The kept text of the link | Nowhere: read-only                      |
+| Kind      | Events come from         | Writes go to                            |
+| --------- | ------------------------ | --------------------------------------- |
+| Google    | `events.db`, then Google | The write queue                         |
+| iCloud    | `events.db`, then CalDAV | The write queue, or the account at once |
+| iCal link | Cached iCal data         | Nowhere: read-only                      |
 
 - **iCloud.** Only a plain event goes to the queue: no guests, no repeat, not special. An edit or a delete also needs a strong revision and the UID that MyCal holds. Each other write goes to the account at once.
 - **Other changes** (an answer to an invitation, a move, a working location) go to the account at once. For a Google calendar the queue drains first, so the order stays.
@@ -49,16 +50,28 @@ sequenceDiagram
   participant M as Main process
   participant W as Window
   participant F as Calendar grid
-  M->>M: registerIpc builds the services and starts the timers
-  M->>W: create the window
-  W->>W: settings, lists, first render (flushSync)
-  F->>W: the days in view
-  W->>M: events(range)
-  M-->>W: stored account events and link events
-  W->>F: events, in fallback colors
-  W->>M: listAccounts (also fills the store), listFeeds
-  M-->>W: the lists
-  W->>F: reload, change only what differs (colors)
+  par Window startup
+    M->>W: Open the window
+    W->>F: Render the grid with flushSync
+    F->>W: Report the visible range
+  and Service startup
+    M->>M: Attach IPC handlers and open events.db
+  end
+  par First events
+    W->>M: events(range)
+    M-->>W: Account and subscription events
+    W->>F: Draw events
+  and Calendar lists
+    W->>M: Load accounts and subscriptions in parallel
+    M-->>W: Accounts and subscriptions
+  end
+  opt Subscriptions exist or account calendar IDs changed
+    W->>F: Reload the visible range
+  end
+  opt First welcome with no calendars
+    W->>W: Offer Google, iCloud or a calendar link
+    W->>M: Request Contacts access for guest suggestions
+  end
 ```
 
 The first render in `src/renderer/main.tsx` uses `flushSync`, so that the `CalendarHandle` is there from the next line. Code that steers the calendar comes after this line.
@@ -75,16 +88,28 @@ sequenceDiagram
   participant P as Google or iCloud
   F->>E: the days in view
   E->>I: events(range), unless it holds those days
-  I->>A: events(range)
-  A->>S: read(range)
-  alt held in full
-    S-->>A: events
-    A-)P: when fetched 20 s ago or more, fetch again, then eventsChanged
-  else not held
-    A->>P: fetch now
-    A->>S: write(range)
+  par Connected accounts
+    I->>A: events(range)
+    A->>S: Read cached events
+    alt Full range cached
+      S-->>A: Events
+      opt Cache at least 20 seconds old
+        A-)P: Refresh in the background
+      end
+    else Missing dates
+      A->>P: Fetch the range
+      alt Fetch succeeds
+        A->>S: Store events and range
+      else Fetch fails
+        A->>S: Read any cached part of the range
+      end
+    end
+    A-->>I: Events or errors per calendar
+  and Read-only subscriptions
+    I->>S: Read cached iCal data
+    S-->>I: Subscription data
+    I->>I: Expand occurrences in range
   end
-  I->>I: link events from the kept text
   I->>I: asShown adds pending writes and block marks
   I-->>E: events and errors
   E-->>F: filtered, stacked, colored
@@ -106,17 +131,18 @@ Closing the window or pressing `⌘Q` leaves the process running. Both **Quit My
 
 ## Blocks that follow their event
 
-A block is a copy of an event on another calendar. It holds the time, as "Busy" or with the details. A block follows its original, whatever app or person changed the original. [DECISIONS.md](DECISIONS.md) has the rules and the reasons.
+A block reserves time on another calendar as “Busy” or with the event details. How it follows the original depends on the source:
 
-There are two ways. The **engine** (`src/main/engine/`) follows tagged blocks on Google and iCloud calendars. The **old links** (`blocks.json`; `blocks.ts`, `block-service.ts`) handle blocks of events from iCal links. An old link follows only what MyCal changes. `isOldLink` in `engine/migrate.ts` decides which way applies.
+- **Google or iCloud:** the engine (`src/main/engine/`) reads a tag on the destination event. Each Mac with both calendars can follow changes made in any app.
+- **Read-only subscription:** MyCal keeps the link in `blocks.json` on this Mac. The block does not follow changes to the feed.
 
-Each block carries a tag on the event itself, so each Mac that sees the tag can follow the block.
+For older profiles, `blocks.ts` ignores links with a `mac:` ID on either side before `engine/migrate.ts` tries to tag account blocks. Neither event changes. See [Upgrading to MyCal 2](USAGE.md#upgrading-to-mycal-2).
 
-### The states of a block
+### The states of a tagged block
 
 ```mermaid
 stateDiagram-v2
-  state "block_seen" as seen {
+  state "block_seen (Google and iCloud)" as seen {
     state "unmanaged-now" as unmanagedNow
     [*] --> managed: adopt, checked
     managed --> unmanagedNow: observe, adopt
@@ -127,7 +153,7 @@ stateDiagram-v2
     removed --> unmanagedNow: adopt
     detached --> unmanagedNow: adopt
   }
-  state "block_deletes" as deletes {
+  state "block_deletes (deletion log)" as deletes {
     state "maybe-sent" as maybeSent
     [*] --> held: guard
     [*] --> maybeSent: sendDelete
@@ -152,7 +178,7 @@ All files are in the profile folder, `~/Library/Application Support/MyCal/`.
 | `accounts.json` (mode 600) | Google and iCloud accounts and their credentials | Refresh tokens and app-specific passwords |
 | `google-client.json` (mode 600) | The user's own Google client ID and secret | Yes |
 | `events.db` (SQLite, WAL) | Google and iCloud events and the ranges held, calendar lists, sync tokens, the write queue, the text of links, the names and addresses of contacts, the three block tables, and main-process settings (saved people, link refresh, automatic update checks) | Only the address of each link |
-| `blocks.json` | The old links between a block and its event | No |
+| `blocks.json` | Subscription blocks and older links awaiting migration | No |
 | `notifications.json` | Notifications on or off, muted calendars | No |
 | `menu-bar.json` | What the menu bar shows: hidden calendars, all-day events, the clock format, how many days | No |
 | `calendars.json` | The calendars as the window lists them (ID, name, account, color), for the `mycal` command | No |
@@ -166,7 +192,7 @@ The main process never stores macOS Contacts results or the Mac's place.
 ## Security
 
 - **Network.** Google (Calendar, People, Admin directory) and iCloud CalDAV over https. Links over https only. Electron’s macOS updater reads the public GitHub Releases feed and verifies the new app before it tells the window, menu bar and CLI that an update is ready. A place search goes to Apple Maps through the location module.
-- **macOS permissions.** The helper requests Contacts access. MyCal itself has the permission for location, and the location module rounds the place to 0.1°.
+- **macOS permissions.** The Swift helper (`native/eventkit-helper`) requests Contacts access only. Its name predates the removal of EventKit. MyCal itself has the permission for location, and the location module rounds the place to 0.1°.
 
 ## Test mode
 

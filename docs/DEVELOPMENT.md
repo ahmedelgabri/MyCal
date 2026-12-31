@@ -1,6 +1,6 @@
 # Develop
 
-You need Nix with flakes, direnv, and Xcode 26 or later (for the Swift helper and the app icon).
+You need Nix with flakes, direnv, and Xcode 26 or later (for the Swift Contacts helper and the app icon).
 
 ```bash
 direnv allow
@@ -41,4 +41,4 @@ MAIN_VITE_GOOGLE_CLIENT_SECRET=
 - **The icon.** Run `scripts/draw-icon-files.sh` after the drawing or a theme's icon colors change; [BRANDING.md](BRANDING.md) says which files it draws.
 - **The name in dev.** If the app switcher still says "Electron" after `pnpm dev` starts, quit and start `pnpm dev` again: macOS keeps the old name for a moment.
 - **The calendar's grids are our own.** They are in `src/renderer/grid/` ([DECISIONS.md](DECISIONS.md)). The arithmetic (days, rows, overlaps, drags) has unit tests; `e2e/panning.e2e.ts`, `e2e/layout.e2e.ts` and `e2e/year.e2e.ts` cover the views. The measurements are in `scripts/measure/`.
-- **Permissions in development.** Under `pnpm dev`, macOS may grant access to Electron or the terminal app instead of MyCal. Other processes in that terminal can use the same permission. Revoke it in **System Settings → Privacy & Security** after testing.
+- **Permissions in development.** The Swift helper in `native/eventkit-helper` reads Contacts only. MyCal does not need macOS Calendars access. Under `pnpm dev`, macOS may grant access to Electron or the terminal app instead of MyCal. Other processes in that terminal can use the same permission. Revoke it in **System Settings → Privacy & Security** after testing.

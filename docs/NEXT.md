@@ -16,12 +16,12 @@ It is a separate app. MyCal stays as it is, and both can run at the same time. M
 
 MyCal Next copies the events, accounts and settings of MyCal. It changes nothing in MyCal. After that the two are independent, like two Macs with the same accounts.
 
-- macOS asks again for access to calendars, contacts, notifications and your location.
+- macOS may ask separately for Contacts, notifications and location. MyCal Next does not request access to macOS Calendars.
 - An account can ask you to sign in again.
 - With both apps open, each notification shows twice. Quit one of them, or turn its notifications off in System Settings.
 - **An event you changed offline in MyCal** shows in MyCal Next after MyCal is online and has sent it. Open MyCal online once before you remove it, or that change is lost.
 
-No MyCal on this Mac? Then MyCal Next starts empty, and you add your accounts as usual.
+If you used **Calendars on this Mac**, [connect the accounts directly](USAGE.md#upgrading-to-mycal-2). MyCal Next does not import those calendars. If MyCal is not installed, MyCal Next starts empty.
 
 ## Report a problem
 

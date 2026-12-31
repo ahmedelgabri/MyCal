@@ -12,7 +12,7 @@ MyCal brings Google Calendar and iCloud together on your Mac. Block time across 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/week-dark.webp">
-  <img src="docs/images/week-light.webp" alt="MyCal week view with work and personal events side by side, a mini calendar and the next meeting in the sidebar.">
+  <img src="docs/images/week-light.webp" alt="MyCal week view with Google and iCloud events, a mini calendar and the next meeting in the sidebar.">
 </picture>
 
 The browser demo uses fictional events. You can edit them, try blocking time and switch themes without connecting an account. Reload to reset the demo.
@@ -29,6 +29,8 @@ Or download the signed and notarized DMG from [Releases](https://github.com/ahme
 
 > [!IMPORTANT]
 > MyCal is early software. It can create, change and delete events on connected accounts. Read [Security and privacy](#security-and-privacy) before connecting a calendar.
+
+**Upgrading to MyCal 2?** MyCal no longer reads calendars from Apple Calendar. Your events stay where they are. [Reconnect your calendars and check existing blocks](docs/USAGE.md#upgrading-to-mycal-2).
 
 ### First start
 

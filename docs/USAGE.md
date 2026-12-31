@@ -12,6 +12,16 @@ Choose one calendar source when you first open MyCal. You can add more later wit
 
 For guided setup, choose **Copy a prompt for it** on the account selection screen or give your AI agent the output of [`mycal skill show`](CLI.md). The agent asks which calendars to connect. Enter credentials only in MyCal.
 
+## Upgrading to MyCal 2
+
+If you used **Calendars on this Mac**, those calendars no longer appear in MyCal. The update does not move or delete events. You can still open them in Apple Calendar.
+
+1. Check the sidebar. If you already connected an account directly, keep using it. Otherwise choose **Add an account** and connect [Google](GOOGLE.md) or [iCloud](ICLOUD.md).
+2. For a calendar from another service, use a [read-only subscription link](#calendar-link-setup) if the owner provides one. MyCal cannot connect to Exchange or calendars stored only on your Mac. To copy events once, [import an `.ics` file](#events) into a writable account.
+3. Review [blocks](#blocks) that involved a Mac calendar. They stay on the destination calendar as ordinary events and no longer follow the original. Check for an existing copy before you create a new block.
+
+If you use the [CLI](CLI.md), run `mycal calendars` again. A directly connected calendar has a different ID.
+
 ## What MyCal adds to your calendars
 
 - **[Block time across calendars](#blocks).** Open a personal iCloud appointment and choose **Block on…** to reserve that time on your Google work calendar. Choose **Busy** to keep the appointment details private. If the appointment moves, MyCal updates the block.
@@ -28,7 +38,7 @@ For guided setup, choose **Copy a prompt for it** on the account selection scree
 | Create | Drag across empty time or double-click it. **Repeat** in the form makes a series. |
 | Change | Drag to move, drag the lower edge to resize, or click the event and choose Edit. A recurring event asks "This event" or "All events". |
 | Delete | Click the event and choose Delete, or press Delete while its details are open. "Undo" shows for 5 seconds. |
-| Answer an invitation | Click the event and choose Yes, No or Maybe (Google and direct iCloud calendars). |
+| Answer an invitation | Click the event and choose Yes, No or Maybe (Google and iCloud calendars). |
 | Make an event all day | Turn on **All day** and pick a date. For several days, set the start and end dates first. Changing the single date then moves the whole event. |
 | Add Google Meet | On a new Google event, turn **Google Meet** on or off before saving. It turns on automatically with the first guest unless you switch it off under **Settings → Events**. You can also turn it on without guests. Google creates the link when the event is saved. |
 | Invite people | For Google events and single iCloud meetings, type an address in **Add a guest** or search by name if you gave MyCal access to Google or Mac contacts. Press Tab or Enter to add the selected guest. Space or comma adds a typed address. You can paste addresses separated by commas or spaces. When the input is empty, Backspace removes the last guest and Tab moves to the next field. MyCal asks first because Google or iCloud can email guests. |
@@ -45,7 +55,7 @@ A block reserves the same time on another calendar. Click an event, choose **Blo
 
 MyCal updates blocks while it is running. If you quit the app completely, changes wait until the next sync.
 
-- **A block follows its event.** When the event moves or changes, in any app, the block changes too. When the event is cancelled, or you decline it, MyCal deletes the block.
+- **A block follows its Google or iCloud event.** When the event moves or changes, in any app, the block changes too. When the event is cancelled, or you decline it, MyCal deletes the block.
 - **Edit the original event, not the block.** MyCal replaces direct edits to a block the next time it syncs.
 - **MyCal asks before deleting many blocks at once.** Choose **Keep them** to turn the blocks into ordinary events.
 - **An amber dot** marks a block that MyCal does not update, and its event. The details say why: for example, someone added a guest to the block, or MyCal could not write it. The line at the bottom of the sidebar says how many blocks MyCal could not update; click it to try again.
@@ -114,6 +124,6 @@ You can change each of these in Settings, Shortcuts, but not the number keys, th
 
 ## Known limits
 
-- **Direct iCloud:** a meeting needs a connection and a calendar that permits it. MyCal can answer a recurring invitation, but it cannot change a recurring meeting that you organize; use Apple Calendar. It cannot change a meeting silently or send an answer with a note. Offline, MyCal queues only changes to single events without guests.
+- **iCloud:** a meeting needs a connection and a calendar that permits it. MyCal can answer a recurring invitation, but it cannot change a recurring meeting that you organize; use Apple Calendar. It cannot change a meeting silently or send an answer with a note. Offline, MyCal queues only changes to single events without guests.
 - **Blocks of a series:** after a change to "All events" in MyCal, only the block of the occurrence you edited follows at once. On Google and iCloud calendars the other blocks follow at the next sync.
 - **Moving an event to another calendar** works within one Google account or between calendars of one iCloud account that permit it. Recurring events, blocks and iCloud meetings cannot move.

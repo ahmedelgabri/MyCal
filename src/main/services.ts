@@ -91,7 +91,7 @@ export class SignIn extends Context.Service<SignIn, SignInPages>()('mycal/SignIn
 /** Notifications, the clipboard and links: real, or recorded in tests. */
 export class DesktopActions extends Context.Service<DesktopActions, Desktop>()('mycal/DesktopActions') {}
 export class Accounts extends Context.Service<Accounts, AccountService>()('mycal/Accounts') {}
-/** The writer for a calendar: the helper for one on this Mac, the account for the others. */
+/** Only Google and iCloud accept writes. Subscriptions are read-only. */
 export class Writers extends Context.Service<Writers, (sourceId: string) => Writer>()('mycal/Writers') {}
 export class Blocks extends Context.Service<Blocks, BlockService>()('mycal/Blocks') {}
 /** The engine that makes blocks follow their originals; see `engine/engine.ts`. */

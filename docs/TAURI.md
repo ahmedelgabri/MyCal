@@ -33,14 +33,15 @@ APPLE_SIGNING_IDENTITY="Developer ID Application: …" nix develop --command pnp
 The first start of a release build copies the events, accounts, settings, window size and block links. It never changes the Electron app's files, and it works while that app runs. All or nothing: a copy that fails starts again at the next start.
 
 - **Sign-ins.** Electron encrypts them with a key in the Keychain that macOS gives only to the Electron app and to code with its identifier and team. The bundled `profile-key` helper has that identity. It answers only the Tauri app of the same team. A sign-in that cannot be read is left out, and MyCal asks for it again.
-- **Not copied:** edits that the Electron app has not sent yet (it sends them itself, so they are sent once), "Open at login", and the permissions macOS keeps per app: calendars, contacts, notifications and location. The first guest search asks for the contacts.
+- **Not copied:** unsent edits, “Open at login” and macOS permissions for Contacts, notifications and location. MyCal sends its own pending edits. MyCal Next can ask for Contacts access to suggest guests.
+- **Older profiles:** the Rust backend ignores former Mac calendars in the saved CLI list and block links. It does not request macOS Calendars access or change events on either calendar. See [Upgrading to MyCal 2](USAGE.md#upgrading-to-mycal-2).
 - **A setting changed just before the first start can be missed.** Chromium writes settings to disk some seconds later.
 
 After the copy, the apps are like two Macs with the same accounts. Both show notifications.
 
 ## What differs
 
-- Date and time fields are WebKit's. They have no icon in the field. A click on a date opens the macOS calendar; the time field has no list to choose from, only typing and the arrow keys.
+- Date and time fields are WebKit's. They have no icon in the field. A click on a date opens the macOS date picker; the time field has no list to choose from, only typing and the arrow keys.
 - Updates come through Tauri's updater, from the feed `updates/mycal-next.json` in the Homebrew tap: see [the release notes for maintainers](RELEASING.md#mycal-next). A build made on your Mac does not update itself.
 - `native/location/finders.h` repeats a part of `location.m`, which belongs to the Electron app and ends a cancelled search in another way.
 

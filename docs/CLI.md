@@ -24,6 +24,8 @@ If an update is ready, the app includes its version in the reply. The CLI prints
 
 ## Options
 
+If you used **Calendars on this Mac**, [reconnect the account](USAGE.md#upgrading-to-mycal-2) and run `mycal calendars` again. Replace old calendar IDs in scripts and save new event links from `mycal events --json`.
+
 - `mycal events` and `mycal next` use the events on your Mac. Add `--refresh` to check for changes first.
 - Pass `--calendar ID` to include only one calendar, or `--skip-calendar ID` to exclude it. Repeat either option for more calendars. For `next`, the calendars you include replace the menu bar selection. Run `mycal calendars` to get the IDs.
 - `--timeout S` sets how many seconds to wait for MyCal. The default is 10.

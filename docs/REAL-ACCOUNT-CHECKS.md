@@ -27,6 +27,9 @@ Needs: the DMG, Homebrew, the Google Cloud project, Google account A.
 - [ ] **CLI:** with an update ready, run `mycal next` in Terminal. Check for the restart notice. Verify that `mycal next --json` and `mycal next | cat` show no notice.
 - [ ] **Restart:** dismiss the banner, then choose **Restart to Update** in the menu bar. Verify the app reopens, pending edits sync, and Settings and `mycal --version` show the new version without reinstalling the CLI.
 - [ ] **Full quit:** on the older build, turn off automatic checks before an update is ready. Restart and use **Settings → About → Check now**. After download choose **Quit MyCal Completely**. Verify that MyCal stays closed, then open it and check the new version.
+- [ ] **Calendar sources:** open **Add an account**. The choices are Google, iCloud and a calendar link. macOS does not ask for Calendars access. The Contacts prompt is separate.
+- [ ] **Upgrade from a Mac calendar:** with an older profile that used **Calendars on this Mac**, upgrade to MyCal 2. Check that the calendar is absent from the sidebar and `mycal calendars`, and that its events remain in Apple Calendar.
+- [ ] **Existing block:** if a Mac event had a block on a connected account, open the block after the upgrade. It is now an ordinary event. Moving the original in Apple Calendar does not move the block.
 - [ ] **Guided setup:** try the onboarding prompt and `mycal skill show`. Both ask which provider to set up before running commands. iCloud alone skips Google. For both, finish one account before starting the other. The agent never requests credentials.
 - [ ] **Google with gcloud:** start signed out. Confirm the agent asks before sign-in, project creation and API changes. Verify all three APIs in that project. Create the desktop client in the browser and connect in MyCal.
 - [ ] **Google without gcloud:** decline installation. Follow the project and API links manually. Check the project on each page and finish sign-in.
@@ -62,7 +65,7 @@ Needs: Google accounts A and B, the mailbox of each.
 - [ ] **Guests can modify:** turn on "Guests can modify event" at the organizer. The popover says that guests can change the event in Google Calendar. A try to drag says the same.
 - [ ] **Answer an invitation:** answer Yes, then Maybe, then "No, with a note…" to an invitation from B. B sees each answer and the note.
 
-## Direct iCloud: connection and sync
+## iCloud: connection and sync
 
 Needs: the scratch iCloud account, an app-specific password for MyCal, iCloud.com in the browser, the phone.
 
@@ -88,7 +91,7 @@ Probes made with scripts outside MyCal confirmed these: discovery, ranged reads,
 - [ ] **Expired sync token:** leave MyCal closed until iCloud refuses the token. MyCal reads the calendar again in full and shows the same events as iCloud.com.
 - [ ] **Compare:** compare one week with many events on iCloud.com and in MyCal. They show the same events.
 
-## Direct iCloud: writes, series and scheduling
+## iCloud: writes, series and scheduling
 
 Needs: the section before, the second iCloud account, Google account B for mixed meetings, Apple Calendar on the Mac or the phone.
 

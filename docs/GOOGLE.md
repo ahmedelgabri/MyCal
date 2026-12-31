@@ -42,7 +42,7 @@ Enable all three. You do not need to be a Workspace administrator to connect. Pe
 1. Choose **Google, signed in from MyCal**, then **I have a client ID**. If you already use MyCal, click **Add an account** in the sidebar first.
 2. Paste the ID and secret into MyCal and click **Save and sign in**. To change the client later, open **Settings → Accounts → Google project**.
 3. Your browser opens. Check the account and project. If Google says it has not verified the app, continue through **Advanced** only if you recognize the project.
-4. Review the permissions and choose **Select all** for calendars, guest suggestions and rooms. Calendar access is necessary to connect. Contacts and directory access are read-only.
+4. Review the permissions and choose **Select all** for calendars, guest suggestions and rooms. MyCal needs Google Calendar access, not macOS Calendars access. Contacts and directory access are read-only.
 5. In MyCal, select the calendars to display and click **Show**.
 
 The client ID and secret identify **your** project to Google. MyCal stores them on your Mac only, encrypted. Do not share them: to let someone else use your project, make a client for that person ([Sharing a Google project](SHARING.md)). Google does not treat the secret of a desktop client as confidential, so the encryption protects it from casual reading, not from a determined attacker on your Mac.

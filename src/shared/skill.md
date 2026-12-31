@@ -13,6 +13,8 @@ Before running any command or opening a page, ask: **Which calendars would you l
 
 Guide one step at a time. Wait for confirmation before moving on. For both, ask which to do first and finish it before starting the other from **Add an account** in the sidebar. For iCloud alone, skip all Google and CLI checks. Setup does not require the `mycal` command.
 
+MyCal connects to providers directly. If the user previously used **Calendars on this Mac**, check which accounts already appear in the sidebar before adding one. Do not ask for macOS Calendars access. See [Upgrading to MyCal 2](https://github.com/ahmedelgabri/MyCal/blob/main/docs/USAGE.md#upgrading-to-mycal-2).
+
 macOS may ask for Contacts access during onboarding. It lets MyCal suggest guests from this Mac. The user can decline and continue, then change access in **System Settings → Privacy & Security → Contacts**.
 
 ## Rules

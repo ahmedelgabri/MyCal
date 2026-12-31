@@ -130,7 +130,7 @@ function notice(lines: string[]): void {
 }
 
 const QUIT_WAIT_MS = 5000
-/** Ending the runtime closes the helper's watcher and the event store; it should take a moment at most. */
+/** Ending the runtime closes the event store; it should take a moment at most. */
 const DISPOSE_WAIT_MS = 2000
 
 /** Asks the window to send what it holds back, and answers when it did. */
@@ -241,8 +241,7 @@ export function prepareIpc(
 
   // A delete that waits for "Undo", and the changes in the queue, go out before MyCal quits. A slow or
   // missing connection holds the quit for a few seconds at most; what is left goes out at the next start.
-  // Then Electron closes the windows, and only after that does the runtime end, with the timers, the alerts
-  // and the helper's watcher: a window that still asks would find no runtime, and fail.
+  // Keep the runtime alive until Electron closes the windows so they can still finish their requests.
   let restartForUpdate: (() => void) | undefined
   let quitting = false
   app.on('before-quit', (event) => {
