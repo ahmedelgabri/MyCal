@@ -9,7 +9,6 @@ import { setTimeout } from 'node:timers/promises'
 import { promisify } from 'node:util'
 
 import { startFakeGoogle } from './fake-google.ts'
-import type { MacData } from './fake-helper.ts'
 import { startFakeICloud } from './fake-icloud.ts'
 import { tauriBinary, tauriCli } from './tauri-path.ts'
 
@@ -167,24 +166,13 @@ async function updates(bundle: string): Promise<void> {
 }
 
 try {
-  await writeFile(
-    mac,
-    JSON.stringify({
-      status: 'granted',
-      calendars: [{ id: 'home', title: 'Home', source: 'iCloud', color: '#ff2d55', writable: true }],
-      events: [],
-      writes: [],
-    }),
-  )
+  await writeFile(mac, JSON.stringify({ writes: [] }))
   await writeFile(path.join(profile, 'window-import.json'), JSON.stringify({ 'transfer-check': 'present' }))
   await run()
   await run('--background')
   await coldOpens()
-  const saved = JSON.parse(await readFile(mac, 'utf8')) as MacData
-  if (saved.events.length > 0 || saved.writes.map((write) => write.command).join() !== 'create,update,delete')
-    throw new Error('EventKit writes')
   process.stdout.write(
-    'WKWebView: grid, Google, iCloud, EventKit writes, import, shortcuts, settings, views, resize, CLI, reopen, cold link and .ics, background restart, shutdown and update passed.\n',
+    'WKWebView: grid, Google, iCloud, import, shortcuts, settings, views, resize, CLI, reopen, cold link and .ics, background restart, shutdown and update passed.\n',
   )
 } finally {
   await Promise.all([cloud.close(), google.close(), rm(profile, { recursive: true, force: true })])

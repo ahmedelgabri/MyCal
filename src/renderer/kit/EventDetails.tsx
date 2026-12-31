@@ -2,7 +2,7 @@ import type { Effect } from 'effect'
 import { Fragment, type CSSProperties, type JSX } from 'react'
 
 import { meetingLink, type MeetingLink } from '../../shared/meeting'
-import { canReplyTo, isICloudSource, isMacSource } from '../../shared/sources'
+import { canReplyTo, isICloudSource } from '../../shared/sources'
 import type { CalendarEvent, ContextMenuItem, InviteReply, InviteResponse, Room } from '../../shared/types'
 import { drawable } from '../colors'
 import { formatEventTime } from '../dates'
@@ -280,7 +280,7 @@ function Invitation({
   if (event.response === undefined) return null
   const icloud = isICloudSource(event.sourceId)
   if (!canReplyTo(event)) {
-    return icloud || isMacSource(event.sourceId) ? (
+    return icloud ? (
       <p className="mt-2 ml-5 text-xs text-(--mc-text-2)">Answer this invitation in Apple Calendar.</p>
     ) : null
   }

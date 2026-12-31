@@ -378,8 +378,6 @@ impl Backend {
         let events = if key.remote() {
             self.reread(&key.source_id, range).await?;
             self.db().events(&[&key.source_id], Some(range))?
-        } else if key.source_id.starts_with("mac:") {
-            self.mac.events(range).await?
         } else if key.source_id.starts_with("ics:") {
             // Recurrence expansion must not hold up the alert deadline.
             let this = self.clone();
@@ -621,7 +619,7 @@ mod tests {
 
     #[test]
     fn call_reminders_are_added_once_in_due_order_except_on_all_day_events() -> Result<()> {
-        let mut e = json!({"sourceId":"mac:a","id":"a","start":"2026-03-01T10:00:00Z",
+        let mut e = json!({"sourceId":"google:me/home","id":"a","start":"2026-03-01T10:00:00Z",
             "reminders":[0,10,10],"location":"https://us01.zoom.us/j/123"});
         let start = time(text(&e, "start"))?;
         let times = |event: &Value, from| {
@@ -689,8 +687,7 @@ mod tests {
 
     #[test]
     fn a_late_plan_has_a_short_grace_but_an_existing_timer_expires_after_sleep() -> Result<()> {
-        let mut e =
-            json!({"sourceId":"mac:a","id":"a","start":"2026-03-01T10:00:00Z","reminders":[10]});
+        let mut e = json!({"sourceId":"google:me/home","id":"a","start":"2026-03-01T10:00:00Z","reminders":[10]});
         let start = time(text(&e, "start"))?;
         let when = start - 10 * MINUTE;
         let wake = start + 3 * MINUTE;
@@ -702,7 +699,12 @@ mod tests {
         assert!(still_due(&e, &Value::Null, start, wake));
         assert!(!still_due(&e, &Value::Null, start, start + LATE));
         assert!(!still_due(&e, &json!({"enabled":false}), start, when));
-        assert!(!still_due(&e, &json!({"muted":["mac:a"]}), start, when));
+        assert!(!still_due(
+            &e,
+            &json!({"muted":["google:me/home"]}),
+            start,
+            when
+        ));
         assert!(!still_due(
             &json!({"missing":true}),
             &Value::Null,

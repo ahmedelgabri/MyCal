@@ -27,8 +27,8 @@ test('alert and menu bar choices survive rapid changes for starts without a wind
     const file = path.join(app.profile, name)
     return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null
   }
-  const notifications = { enabled: false, muted: ['mac:home'], use24Hour: false }
-  const menu = { hidden: ['mac:home'], allDay: true, use24Hour: false, days: 7 }
+  const notifications = { enabled: false, muted: ['icloud:me/home'], use24Hour: false }
+  const menu = { hidden: ['icloud:me/home'], allDay: true, use24Hour: false, days: 7 }
   await page.evaluate(
     async (choices) => {
       const api = window.e2eCalendar

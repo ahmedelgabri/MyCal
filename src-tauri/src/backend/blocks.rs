@@ -47,7 +47,13 @@ fn asked(mut keys: Vec<String>) -> Result<Value> {
 
 impl Backend {
     fn links(&self) -> Result<Vec<Value>> {
-        let links: Vec<Value> = self.profile.read("blocks.json")?.unwrap_or_default();
+        let mut links: Vec<Value> = self.profile.read("blocks.json")?.unwrap_or_default();
+        // An account event linked to a retired source is now an ordinary event.
+        links.retain(|link| {
+            ["source", "target"]
+                .iter()
+                .all(|side| !text(&link[*side], "sourceId").starts_with("mac:"))
+        });
         for link in &links {
             Key::from(&link["source"])?;
             Key::from(&link["target"])?;

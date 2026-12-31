@@ -7,10 +7,11 @@ describe('canMoveBetween', () => {
     expect(canMoveBetween('google:me@x.com/me@x.com', 'google:me@x.com/team@group.calendar.google.com')).toBe(true)
   })
 
-  it('refuses other accounts, Google to Mac, malformed IDs, and the same calendar', () => {
+  it('refuses other accounts, retired sources, malformed IDs, and the same calendar', () => {
     expect(canMoveBetween('google:me@x.com/a', 'google:work@y.com/b')).toBe(false)
     expect(canMoveBetween('google:me@x.com/a', 'mac:B')).toBe(false)
-    expect(canMoveBetween('mac:A', 'mac:A')).toBe(false)
+    expect(canMoveBetween('mac:A', 'mac:B')).toBe(false)
+    expect(canMoveBetween('google:me/a', 'google:me/a')).toBe(false)
     expect(accountOf('no-slash')).toBe('')
     expect(canMoveBetween('unknownA', 'unknownB')).toBe(false)
   })

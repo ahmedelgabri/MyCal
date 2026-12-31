@@ -27,7 +27,8 @@ import { StoryWindow, type WindowControls } from '../../src/renderer/kit/window/
 import type { CalendarEvent, EventFields } from '../../src/shared/types'
 import { changeBlocks, savedEvent, withBlocks } from './trial-events'
 
-const calendars = [...LISTED.accounts.flatMap((account) => account.calendars), ...LISTED.mac]
+const calendars = LISTED.accounts
+  .flatMap((account) => account.calendars)
   .filter((calendar) => calendar.writable)
   .map(({ id, title }) => ({ sourceId: id, title, color: COLORS[id] ?? '#7b8494' }))
 

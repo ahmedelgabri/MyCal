@@ -293,10 +293,10 @@ test('keeps following the original after it moves to another calendar', async ({
   })
   await signIn(page)
   await block(page, 'standup', 'details')
-  await page.evaluate(
-    async ({ from, to, start }) => window.e2eCalendar.moveEvent({ sourceId: from, id: 'standup' }, start, to),
-    { from: PRIMARY, to: `google:${EMAIL}/travel`, start: today(9, 30) },
-  )
+  await page.evaluate(async ({ from, to }) => window.e2eCalendar.moveEvent({ sourceId: from, id: 'standup' }, to), {
+    from: PRIMARY,
+    to: `google:${EMAIL}/travel`,
+  })
   const moved = calendarOf(google, 'travel')[0]
   if (!moved) throw new Error('The original did not move')
   moved.summary = 'Moved standup'

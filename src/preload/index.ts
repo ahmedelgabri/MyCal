@@ -42,7 +42,7 @@ const api: CalendarBridge = {
   dismissWriteIssue: async (key) => invoke('dismissWriteIssue', key),
   deleteEvent: async (sourceId, id, start, scope, notifyGuests, revision, uid) =>
     invoke('deleteEvent', sourceId, id, start, scope, notifyGuests, revision, uid),
-  repeatOf: async (event, start) => invoke('repeatOf', event, start),
+  repeatOf: async (event) => invoke('repeatOf', event),
   lookUpPerson: async (address, saved) => invoke('lookUpPerson', address, saved),
   removePerson: async (sourceId) => invoke('removePerson', sourceId),
   savePerson: async (sourceId) => invoke('savePerson', sourceId),
@@ -67,15 +67,12 @@ const api: CalendarBridge = {
   macPlace: async (ask) => invoke('macPlace', ask),
   secondaryDates: async (kind, language, first) => invoke('secondaryDates', kind, language, first),
   openLocationPrivacySettings: async () => invoke('openLocationPrivacySettings'),
-  moveEvent: async (event, start, targetSourceId) => invoke('moveEvent', event, start, targetSourceId),
+  moveEvent: async (event, targetSourceId) => invoke('moveEvent', event, targetSourceId),
   setWorkingLocation: async (event, change) => invoke('setWorkingLocation', event, change),
   respond: async (event, reply, scope, note) => invoke('respond', event, reply, scope, note),
   blockEvent: async (source, fields, targetSourceId, mode) =>
     invoke('blockEvent', source, fields, targetSourceId, mode),
-  removeBlock: async (block, start, of) => invoke('removeBlock', block, start, of),
-  macCalendars: async () => invoke('macCalendars'),
-  requestMacAccess: async () => invoke('requestMacAccess'),
-  openMacPrivacySettings: async () => invoke('openMacPrivacySettings'),
+  removeBlock: async (block, of) => invoke('removeBlock', block, of),
   setCalendarColor: async (sourceId, color) => invoke('setCalendarColor', sourceId, color),
   copyText: async (text) => invoke('copyText', text),
   appVersion: async () => invoke('appVersion'),
@@ -120,11 +117,6 @@ const api: CalendarBridge = {
   onSyncStatus: (listener) => {
     ipcRenderer.on(channels.onSyncStatus, (_event, status: SyncStatus) => {
       listener(status)
-    })
-  },
-  onMacCalendarsChanged: (listener) => {
-    ipcRenderer.on(channels.onMacCalendarsChanged, () => {
-      listener()
     })
   },
   onQuit: (listener) => {

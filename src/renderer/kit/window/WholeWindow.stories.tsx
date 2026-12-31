@@ -25,8 +25,8 @@ const COLORS: Record<string, string> = {
   'google:lena/work': '#3b78e7',
   'google:lena/team': '#1e8e5a',
   'google:lena/sun': '#f6bf26',
-  'mac:home': '#e0523d',
-  'mac:ink': '#1f1f1f',
+  'icloud:lena/home': '#e0523d',
+  'icloud:lena/ink': '#1f1f1f',
 }
 
 const LISTED = {
@@ -41,12 +41,17 @@ const LISTED = {
         { id: 'google:lena/sun', title: 'Yellow', writable: true },
       ],
     },
+    {
+      id: 'icloud:lena',
+      provider: 'icloud' as const,
+      email: 'lena@example.test',
+      calendars: [
+        { id: 'icloud:lena/home', title: 'Home', color: '#e0523d', writable: true },
+        { id: 'icloud:lena/ink', title: 'Nearly black', color: '#1f1f1f', writable: true },
+      ],
+    },
   ],
   feeds: [],
-  mac: [
-    { id: 'mac:home', title: 'Home', account: 'iCloud', color: '#e0523d', writable: true },
-    { id: 'mac:ink', title: 'Nearly black', account: 'iCloud', color: '#1f1f1f', writable: true },
-  ],
 }
 
 const monday = (): Date => {
@@ -94,10 +99,10 @@ function week(): CalendarEvent[] {
   })
   return [
     timed('standup', 'google:lena/work', 'Standup', 0, [9, 30], [10, 0], { recurring: true }),
-    timed('lunch', 'mac:home', 'Lunch', 0, [12, 0], [13, 0], { busy: false }),
+    timed('lunch', 'icloud:lena/home', 'Lunch', 0, [12, 0], [13, 0], { busy: false }),
     timed('review', 'google:lena/work', 'Design review', 1, [10, 0], [11, 30]),
     timed('vendor', 'google:lena/team', 'Vendor call', 1, [10, 30], [11, 15]),
-    timed('one', 'mac:home', 'One to one', 1, [10, 45], [12, 0]),
+    timed('one', 'icloud:lena/home', 'One to one', 1, [10, 45], [12, 0]),
     timed('quick', 'google:lena/work', 'Quick sync', 1, [14, 0], [14, 15]),
     timed('away', 'google:lena/work', 'Out of office', 2, [9, 0], [12, 0], { kind: 'outOfOffice' }),
     timed('invite', 'google:lena/work', 'Planning, not answered yet', 2, [13, 0], [14, 0], { response: 'pending' }),
@@ -105,7 +110,7 @@ function week(): CalendarEvent[] {
     timed('no', 'google:lena/work', 'Declined: all hands', 3, [15, 0], [16, 0], { response: 'declined' }),
     timed('sun', 'google:lena/sun', 'On a yellow calendar', 3, [13, 0], [14, 0]),
     timed('focus', 'google:lena/work', 'Focus time', 4, [9, 0], [11, 0], { kind: 'focusTime' }),
-    timed('ink', 'mac:ink', 'On a nearly black calendar', 4, [13, 0], [14, 0]),
+    timed('ink', 'icloud:lena/ink', 'On a nearly black calendar', 4, [13, 0], [14, 0]),
     timed(
       'long',
       'google:lena/team',
@@ -115,7 +120,7 @@ function week(): CalendarEvent[] {
       [17, 0],
     ),
     days('fair', 'google:lena/team', 'Trade fair', 0, 3),
-    days('holiday', 'mac:home', 'Holiday', 3, 1),
+    days('holiday', 'icloud:lena/home', 'Holiday', 3, 1),
     days('home', 'google:lena/work', 'Home', 1, 1, { workingLocation: 'home' }),
     days('office', 'google:lena/work', 'Studio', 2, 1, { workingLocation: 'office' }),
   ]

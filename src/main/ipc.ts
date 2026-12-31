@@ -33,7 +33,7 @@ import type { CommandCalendar } from '../shared/commands'
 import { type BlockFailed, DesktopFailed, InvalidInput, NotSupported, sendable, StoreFailed } from '../shared/errors'
 import { eventSearch } from '../shared/event-search'
 import { matchingPeople } from '../shared/search'
-import { canMoveBetween, isFeedSource, isICloudSource, isMacSource } from '../shared/sources'
+import { canMoveBetween, isFeedSource, isICloudSource } from '../shared/sources'
 import { counted } from '../shared/text'
 import type {
   BlockMode,
@@ -56,8 +56,7 @@ import type {
   SyncStatus,
   WorkingLocationChange,
 } from '../shared/types'
-import { MAX_SUGGESTIONS } from './accounts/service'
-import type { SourceFailure } from './block-service'
+import { MAX_SUGGESTIONS, type AccountFailure } from './accounts/service'
 import { sameKey } from './blocks'
 import { setDockIcon, showUpdateInMenuBar } from './brand'
 import { makeCommandLine } from './command-line'
@@ -68,7 +67,6 @@ import { hashOf } from './engine/tag'
 import { openedLink } from './event-links'
 import { importOf, openedFile, readImportFile, takeOpenedFile } from './import-files'
 import { mainLayer } from './layers'
-import { occurrenceId, type HelperError } from './macos/eventkit'
 import { help, installMenu } from './menu'
 import { unidentified, withPendingWrites, type PendingWrite } from './pending-writes'
 import { strong } from './providers/icloud/ids'
@@ -110,7 +108,6 @@ const DAY_MS = 24 * 60 * 60 * 1000
 const FEED_MINUTES = 'feed-refresh-minutes'
 const DEFAULT_FEED_MINUTES = 15
 const MAC_NOTIFICATION_SETTINGS = 'x-apple.systempreferences:com.apple.Notifications-Settings.extension'
-const MAC_PRIVACY_SETTINGS = 'x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars'
 
 const FILL_CHECK_MS = 30 * 60 * 1000
 /** How often MyCal asks the accounts what changed. */
@@ -438,17 +435,6 @@ export function prepareIpc(
     handle('reconnectAccount', (id: string) =>
       accounts.reconnect(id).pipe(Effect.tap(() => Effect.sync(afterReconnect))),
     )
-    // A change made in macOS Calendar, or by a sync of one of its accounts, shows in the window at once.
-    const watchMac = mac.watch(() => {
-      // The change can be a calendar as well as an event, so the window reads both again.
-      send(channels.onMacCalendarsChanged)
-      signals.emit('eventsChanged')
-    })
-    handle('macCalendars', () =>
-      mac.calendars().pipe(Effect.tap((found) => (found.access === 'granted' ? watchMac : Effect.void))),
-    )
-    handle('requestMacAccess', () => mac.requestAccess().pipe(Effect.tap(() => watchMac)))
-    handle('openMacPrivacySettings', () => desktop.open(MAC_PRIVACY_SETTINGS))
 
     // Timers stand still while the Mac sleeps. At wake, send what waits, fill the store if it is due and
     // have the window look for changes, instead of leaving each to its next turn.
@@ -512,10 +498,7 @@ export function prepareIpc(
         }),
       )
 
-    /**
-     * A change the user made directly, not through the queue, that the account has: the old code moves
-     * blocks on this Mac's calendars, and the engine checks the others now.
-     */
+    /** Check linked blocks after a change that went directly to the account. */
     const changedHere = Effect.fn('ipc.changedHere')(function* (
       event: EventKey,
       how: 'changed' | 'deleted',
@@ -537,7 +520,6 @@ export function prepareIpc(
     handle('dismissWriteIssue', (key) => writes.dismissIssue(key))
     handle('createEvent', (sourceId: string, fields: EventFields) =>
       Effect.gen(function* () {
-        if (isMacSource(sourceId)) return yield* mac.createEvent(sourceId, fields)
         const icloud = isICloudSource(sourceId)
         if (icloud && !canWaitForICloud(fields)) return yield* accounts.createEvent(sourceId, fields)
         const uid = randomUUID()
@@ -581,31 +563,6 @@ export function prepareIpc(
       // As for a notification: an open window asks for the link now, one that just opened when it has loaded.
       send(channels.onShowEvent)
     })
-    const importToMac = Effect.fn('ipc.importToMac')(function* (
-      sourceId: string,
-      event: ImportedEvent,
-    ): Effect.fn.Return<void, NotSupported | HelperError> {
-      const { series } = event
-      if (series && !series.rule) {
-        return yield* new NotSupported({
-          message: 'It repeats in a way that MyCal cannot write to a calendar on this Mac.',
-        })
-      }
-      const created = yield* mac.createEvent(sourceId, {
-        title: event.title,
-        start: event.start,
-        end: event.end,
-        allDay: event.allDay,
-        busy: event.busy,
-        ...(event.location === undefined ? {} : { location: event.location }),
-        ...(event.description === undefined ? {} : { description: event.description }),
-        ...(series?.rule ? { repeat: series.rule } : {}),
-      })
-      // EventKit takes a rule, not the days a series leaves out; those are taken out one by one.
-      return yield* Effect.forEach(series?.skipped ?? [], (start) => mac.deleteEvent(created.id, start, 'this'), {
-        discard: true,
-      })
-    })
     handle('importEvents', (sourceId: string, events: ImportedEvent[], again: string[]) =>
       Effect.gen(function* () {
         const result: ImportResult = { imported: 0, failed: [] }
@@ -613,10 +570,8 @@ export function prepareIpc(
         yield* Effect.forEach(
           events,
           (event) =>
-            Effect.suspend((): Effect.Effect<void, SourceFailure> =>
-              isMacSource(sourceId)
-                ? importToMac(sourceId, event)
-                : accounts.importEvent(sourceId, event, !again.includes(event.uid)),
+            Effect.suspend((): Effect.Effect<void, AccountFailure> =>
+              accounts.importEvent(sourceId, event, !again.includes(event.uid)),
             ).pipe(
               Effect.matchCause({
                 onSuccess: () => {
@@ -643,23 +598,13 @@ export function prepareIpc(
           if (base === null) {
             const uid = yield* heldUid(change.sourceId, change.id)
             yield* accounts.updateEvent(change)
-            return yield* changedHere(change, 'changed', blocks.follow(change), { scope: change.scope, ...uid })
+            return yield* changedHere(change, 'changed', Effect.succeed([]), { scope: change.scope, ...uid })
           }
           yield* writes.add({ kind: 'update', change, icloud: base })
           return []
         }
-        if (!isMacSource(change.sourceId)) {
-          yield* writes.add({ kind: 'update', change })
-          return []
-        }
-        const id = yield* mac.updateEvent(change)
-        const warnings = yield* blocks.follow(change)
-        // The ID of a Mac occurrence ends in its start, so a move gives it a new one, and its blocks must stay
-        // linked to it. For a series the helper answers with the series' first event: the moved occurrence's
-        // new ID is its own identifier and its new start.
-        const moved = change.scope === 'this' ? id : occurrenceId(change.id, change.fields.start)
-        if (moved !== change.id) yield* links.renameSource(change, { sourceId: change.sourceId, id: moved })
-        return warnings
+        yield* writes.add({ kind: 'update', change })
+        return []
       }).pipe(Effect.tap(() => Effect.sync(refreshLocalViews))),
     )
     handle(
@@ -674,10 +619,6 @@ export function prepareIpc(
         shownUid?: string,
       ) =>
         Effect.gen(function* () {
-          if (isMacSource(sourceId)) {
-            yield* mac.deleteEvent(id, start, scope)
-            return yield* blocks.forget({ sourceId, id }, start)
-          }
           if (shownUid === undefined) return yield* unidentified()
           const direct = isICloudSource(sourceId)
           // The UID of the event the window showed: the delete is held to it, and so are its blocks.
@@ -687,7 +628,7 @@ export function prepareIpc(
           const icloud = base?.uid === shownUid ? base : null
           if (direct && icloud === null) {
             const held = yield* accounts.deleteEvent(sourceId, id, scope, notifyGuests, revision, shownUid)
-            return yield* changedHere({ sourceId, id }, 'deleted', blocks.forget({ sourceId, id }, start), {
+            return yield* changedHere({ sourceId, id }, 'deleted', blocks.forget({ sourceId, id }), {
               scope,
               ...(held ? uid : {}),
             })
@@ -785,8 +726,8 @@ export function prepareIpc(
         fetchFeedsEvery(minutes)
       }),
     )
-    handle('repeatOf', (event: EventKey, start: string): Effect.Effect<CurrentRepeat, SourceFailure> =>
-      isMacSource(event.sourceId) ? mac.repeatOf(event.id, start) : accounts.repeatOf(event.sourceId, event.id),
+    handle('repeatOf', (event: EventKey): Effect.Effect<CurrentRepeat, AccountFailure> =>
+      accounts.repeatOf(event.sourceId, event.id),
     )
     // The changes below go to the account directly. Queued writes go first, so the account gets every
     // change in the order the user made it.
@@ -797,10 +738,6 @@ export function prepareIpc(
       ),
     )
     handle('respond', (event: EventIntent, reply: InviteReply, scope: EditScope, note?: string) => {
-      if (isMacSource(event.sourceId))
-        return Effect.fail(
-          new NotSupported({ message: 'macOS does not let apps answer invitations. Answer in Calendar.' }),
-        )
       const replyNow = heldUid(event.sourceId, event.id).pipe(
         Effect.flatMap((uid) =>
           // An answer never removes blocks by itself: each block's own occurrence is read, since one of a
@@ -814,30 +751,22 @@ export function prepareIpc(
       )
       return isICloudSource(event.sourceId) ? replyNow : writes.drain.pipe(Effect.andThen(replyNow))
     })
-    handle('moveEvent', (event: EventIntent, start: string, targetSourceId: string) =>
+    handle('moveEvent', (event: EventIntent, targetSourceId: string) =>
       Effect.gen(function* () {
         if (!canMoveBetween(event.sourceId, targetSourceId)) {
           return yield* new NotSupported({
-            message: 'Events can only move between calendars of one account, or between calendars on this Mac.',
+            message: 'Events can only move between calendars of one account.',
           })
         }
         if (!isICloudSource(event.sourceId)) yield* writes.drain
-        if (isMacSource(event.sourceId)) {
-          const id = yield* writerFor(event.sourceId).move(event, start, targetSourceId)
-          // The editor changes the time first, and that gave a Mac event a new ID, the one its blocks are linked by.
-          const current = { ...event, id: occurrenceId(event.id, start) }
-          return yield* links.renameSource(current, { sourceId: targetSourceId, id })
-        }
-        // Google and iCloud keep the event's ID when it moves. Blocks on this Mac's calendars keep their link.
         const to = { sourceId: targetSourceId, id: event.id }
-        yield* engine.move(event, to, writerFor(event.sourceId).move(event, start, targetSourceId))
+        yield* engine.move(event, to, writerFor(event.sourceId).move(event, targetSourceId))
         yield* links.renameSource(event, to)
       }).pipe(Effect.tap(() => Effect.sync(refreshLocalViews))),
     )
-    // A block that involves a calendar on this Mac, or of an event from a link, is linked in `blocks.json`
-    // and follows only what MyCal changes; any other is tagged and follows changes made anywhere.
+    // Feed events have no account. Their blocks are linked in `blocks.json` instead of tagged.
     handle('blockEvent', (source: EventKey, fields: EventFields, targetSourceId: string, mode: BlockMode) => {
-      const create: Effect.Effect<void, SourceFailure | BlockFailed> = isOldLink({
+      const create: Effect.Effect<void, AccountFailure | BlockFailed> = isOldLink({
         source,
         target: { sourceId: targetSourceId },
       })
@@ -848,7 +777,7 @@ export function prepareIpc(
         Effect.tap(() => Effect.sync(refreshLocalViews)),
       )
     })
-    handle('removeBlock', (block: EventKey, start: string, of?: BlockOrigin) =>
+    handle('removeBlock', (block: EventKey, of?: BlockOrigin) =>
       Effect.gen(function* () {
         yield* writes.drain
         const link = (yield* links.list()).find(({ target }) => sameKey(target, block))
@@ -859,7 +788,7 @@ export function prepareIpc(
             of && { sourceId: of.sourceId, id: of.id, ...(uidh === undefined ? {} : { uidh }) },
           )
         }
-        if (isOldLink(link)) return yield* blocks.remove(block, start)
+        if (isOldLink(link)) return yield* blocks.remove(block)
         // A link not tagged yet: deleted only while it is still an untagged plain event.
         yield* engine.removeUntagged(block)
         yield* links.removeEvent(block)
@@ -923,10 +852,7 @@ export function prepareIpc(
     )
     handle('openNotificationSettings', () => desktop.open(MAC_NOTIFICATION_SETTINGS))
     const copyDebugInfo = Effect.gen(function* () {
-      const [listed, macCalendars, client] = yield* Effect.all(
-        [accounts.list(), mac.calendars(), googleClient.status()],
-        { concurrency: 'unbounded' },
-      )
+      const [listed, client] = yield* Effect.all([accounts.list(), googleClient.status()], { concurrency: 'unbounded' })
       const sync = accounts.syncStatus()
       const waiting = yield* writes.pending()
       const byProvider = Map.groupBy(listed.accounts, ({ provider }) => provider)
@@ -953,8 +879,6 @@ export function prepareIpc(
             'Google calendars': google.calendars,
             'iCloud accounts': icloud.accounts,
             'iCloud calendars': icloud.calendars,
-            'Mac calendar access': macCalendars.access,
-            'Mac calendars': macCalendars.calendars.length,
             Sync: sync.state,
             'Last answer from an account':
               sync.lastSuccess === null ? 'none' : new Date(sync.lastSuccess).toISOString(),
@@ -979,12 +903,8 @@ export function prepareIpc(
     handle('appVersion', () => Effect.sync(() => app.getVersion()))
     handle('copyDebugInfo', () => copyDebugInfo)
 
-    handle('setCalendarColor', (sourceId: string, color: string): Effect.Effect<void, SourceFailure> =>
-      isFeedSource(sourceId)
-        ? feeds.setColor(sourceId, color)
-        : isMacSource(sourceId)
-          ? mac.setCalendarColor(sourceId, color)
-          : accounts.setCalendarColor(sourceId, color),
+    handle('setCalendarColor', (sourceId: string, color: string): Effect.Effect<void, AccountFailure> =>
+      isFeedSource(sourceId) ? feeds.setColor(sourceId, color) : accounts.setCalendarColor(sourceId, color),
     )
 
     handle('events', (start: string, end: string) =>
@@ -993,7 +913,7 @@ export function prepareIpc(
         if (Number.isNaN(range.start.getTime()) || Number.isNaN(range.end.getTime())) {
           return yield* new InvalidInput({ message: 'Invalid date range.' })
         }
-        const results = yield* Effect.all([accounts.events(range), mac.events(range), feeds.events(range)], {
+        const results = yield* Effect.all([accounts.events(range), feeds.events(range)], {
           concurrency: 'unbounded',
         })
         for (const error of results.flatMap((r) => r.errors)) yield* Effect.logWarning(`Events: ${error.message}`)
@@ -1028,7 +948,6 @@ export function prepareIpc(
     runTimer(every(CONTACTS_CHECK_MS, accounts.refreshContacts()))
 
     background(feeds.refresh())
-    background(watchMac)
     background(writes.drain.pipe(Effect.andThen(engine.pass)))
     background(accounts.refreshContacts())
 

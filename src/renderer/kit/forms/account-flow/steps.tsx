@@ -8,13 +8,12 @@ import { Key } from '../../Chip'
 import { Segmented } from '../../Choices'
 import { CopyButton } from '../../CopyButton'
 import { TextField } from '../../Field'
-import { Cloud, Copy, GoogleG, Lines, LinkIcon, Mac, Pencil, Plus } from '../../icons'
+import { Cloud, Copy, GoogleG, Lines, LinkIcon, Pencil, Plus } from '../../icons'
 import { SettingRow } from '../../SettingRows'
 import { Switch } from '../../Switch'
 import { ThemePicker } from '../../ThemePicker'
 import { Row } from '../FormDialog'
 import { ICloudForm, type ICloudFormProps } from '../ICloudForm'
-import { MAC_REMOVAL_DAY } from '../MacRemovalNotice'
 import {
   CalendarPick,
   greeting,
@@ -23,11 +22,9 @@ import {
   type PickGroup,
   type ShellProps,
   StateLine,
-  SystemAsk,
   Tips,
   Todo,
   Way,
-  WayTag,
   FlowShell,
 } from './parts'
 
@@ -42,7 +39,7 @@ const frameOf = (
   back: { label: back, run: onBack },
 })
 
-export type Source = 'mac' | 'google' | 'icloud' | 'link'
+export type Source = 'google' | 'icloud' | 'link'
 
 /**
  * The first step: where are the calendars? At the first run it greets; later, opened from the sidebar, it
@@ -79,8 +76,7 @@ export function StartStep({
       <Way
         glyph={<Cloud />}
         name="iCloud, with an app-specific password"
-        // The second sentence goes with the calendars on this Mac (#233).
-        note="Connect directly with an Apple Account and an app-specific password. If you also show the same calendars from this Mac, hide one copy."
+        note="Connect directly with an Apple Account and an app-specific password."
         onPick={() => {
           onPick('icloud')
         }}
@@ -91,16 +87,6 @@ export function StartStep({
         note="An iCal or webcal link that someone publishes. Read-only."
         onPick={() => {
           onPick('link')
-        }}
-      />
-      <Way
-        glyph={<Mac />}
-        name="Calendars on this Mac"
-        tag={<WayTag>Going away</WayTag>}
-        note={`MyCal stops showing calendars from macOS Calendar on ${MAC_REMOVAL_DAY}. Add Google or iCloud instead.`}
-        retired
-        onPick={() => {
-          onPick('mac')
         }}
       />
       <p className="flex items-center justify-between gap-3 text-(--mc-text-2)">
@@ -128,83 +114,6 @@ export function ICloudStep({ frame, ...form }: ICloudFormProps & { frame: Frame 
   )
 }
 
-/**
- * Before macOS asks: what it will ask, and which answer MyCal needs.
- *
- * @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them.
- */
-export function MacAskStep({ frame, onAsk }: { frame: Frame; onAsk: () => void }): JSX.Element {
-  return (
-    <FlowShell
-      {...frameOf(frame)}
-      head="One permission"
-      sub="macOS guards your calendars. It asks once."
-      title="Let MyCal read your calendars"
-      lead="macOS asks next. Your events stay on this Mac; MyCal sends them nowhere."
-      action={
-        <Button look="primary" onClick={onAsk}>
-          Ask macOS
-        </Button>
-      }
-    >
-      <SystemAsk />
-      <Hint>
-        Choose <b>Allow Full Access</b>. With less, MyCal can add events but cannot show them.
-      </Hint>
-    </FlowShell>
-  )
-}
-
-/**
- * macOS said no, and does not ask a second time: where to put it right.
- *
- * @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them.
- */
-export function MacRefusedStep({
-  frame,
-  onOpenSettings,
-  onCheck,
-  onOtherWay,
-}: {
-  frame: Frame
-  onOpenSettings: () => void
-  onCheck: () => void
-  onOtherWay: () => void
-}): JSX.Element {
-  return (
-    <FlowShell
-      {...frameOf(frame)}
-      head="No access yet"
-      sub="This is fixed in one place in macOS."
-      title="MyCal cannot see your calendars"
-      lead="You chose Don’t Allow, or a rule on this Mac blocks it. macOS does not ask a second time."
-      action={
-        <Button look="quiet" onClick={onOtherWay}>
-          Use another way
-        </Button>
-      }
-    >
-      <Todo
-        steps={[
-          <>
-            Open <b>System Settings</b>, then <b>Privacy &amp; Security</b>, then <b>Calendars</b>.
-          </>,
-          <>
-            Find <b>MyCal</b> and choose <b>Full Access</b>.
-          </>,
-          'Come back here. MyCal sees the change by itself.',
-        ]}
-      />
-      <div className="flex gap-2">
-        <Button look="primary" onClick={onOpenSettings}>
-          Open System Settings
-        </Button>
-        <Button onClick={onCheck}>Check again</Button>
-      </div>
-    </FlowShell>
-  )
-}
-
 /** The calendars a source gave: which ones to show. */
 export function PickStep({
   frame,
@@ -215,7 +124,7 @@ export function PickStep({
   onShow,
 }: {
   frame: Frame
-  /** Where they were found, such as "On this Mac, in two accounts." */
+  /** The account these calendars belong to. */
   sub: string
   groups: PickGroup[]
   shown: ReadonlySet<string>

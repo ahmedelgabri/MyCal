@@ -12,7 +12,6 @@ import { createLinkStore } from './blocks'
 const unused = Effect.die(new Error('Not used'))
 const writer = (deleteEvent: Writer['delete']): Writer => ({
   create: () => unused,
-  update: () => unused,
   move: () => unused,
   delete: deleteEvent,
 })
@@ -37,12 +36,12 @@ describe('deleting an original with blocks', () => {
   it.effect('keeps the link of a block it could not delete, so that block can still be removed', () =>
     Effect.gen(function* () {
       const links = createLinkStore(path.join(dir, 'links.json'))
-      const source = { sourceId: 'mac:home', id: 'dentist@1' }
+      const source = { sourceId: 'ics:home', id: 'dentist@1' }
       yield* links.add({ source, target: { sourceId: 'work/team', id: 'b1' }, mode: 'busy' })
       yield* links.add({ source, target: { sourceId: 'me/me', id: 'b2' }, mode: 'busy' })
       const blocks = createBlockService(links, meRefuses)
 
-      const warnings = yield* blocks.forget(source, '2026-11-23T09:00:00Z')
+      const warnings = yield* blocks.forget(source)
 
       expect(warnings).toEqual(['A block on another calendar could not be deleted: No connection'])
       expect((yield* links.list()).map((link) => link.target.id)).toEqual(['b2'])

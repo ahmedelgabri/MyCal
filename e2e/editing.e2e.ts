@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs'
 import {
   AFTER_UNDO,
   clickMenuItem,
-  MAC_HOME,
   settingsAt,
   day,
   deleteEvent,
@@ -244,8 +243,8 @@ function accept(attendees: Attendee[] | undefined, email: string): void {
 
 test.describe('guest suggestions', () => {
   test.use({
-    macCalendar: {
-      ...MAC_HOME,
+    macContacts: {
+      writes: [],
       contacts: [
         { name: 'Ada Lovelace', email: 'ada@example.com' },
         { name: 'Grace Hopper', email: 'grace@example.com' },
@@ -278,8 +277,8 @@ test.describe('guest suggestions', () => {
 test.describe('contacts on a Mac that has not been asked for them', () => {
   test.skip(!onTauri, 'Electron asks in its welcome, which a copied profile skips.')
   test.use({
-    macCalendar: {
-      ...MAC_HOME,
+    macContacts: {
+      writes: [],
       contacts: [{ name: 'Ada Lovelace', email: 'ada@example.com' }],
       contactsUnasked: true,
     },

@@ -648,12 +648,6 @@ button.sync-status:hover {
   color: var(--text-3);
 }
 
-.sidebar-note {
-  margin: 4px 6px;
-  font-size: 12px;
-  color: var(--text-2);
-}
-
 .sidebar-action {
   display: block;
   width: 100%;

@@ -168,7 +168,9 @@ export const serveCommands = Effect.fn('commandserver.serveCommands')(function* 
 ): Effect.fn.Return<CommandServer, never, Scope.Scope> {
   const saved = makeJsonFile(deps.calendarsFile, Schema.Array(CommandCalendarSchema), [])
   let calendars = new Map(
-    (yield* saved.read.pipe(orElseLogged('Not read: the calendars for mycal', () => []))).map((c) => [c.sourceId, c]),
+    (yield* saved.read.pipe(orElseLogged('Not read: the calendars for mycal', () => [])))
+      .filter((c) => !c.sourceId.startsWith('mac:'))
+      .map((c) => [c.sourceId, c]),
   )
 
   const eventsIn = (range: TimeRange, filter: CalendarFilter): Effect.Effect<CommandEvent[], StoreFailed> =>

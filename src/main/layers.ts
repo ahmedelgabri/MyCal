@@ -4,14 +4,14 @@
  */
 import path from 'node:path'
 
-import { Clock, Effect, Layer, Match, Option, Schema } from 'effect'
+import { Clock, Effect, Layer, Match } from 'effect'
 import { app, safeStorage } from 'electron'
 
 import { KeychainFailed, type DesktopFailed, type StoreFailed } from '../shared/errors'
 import { startMs } from '../shared/event-time'
-import { isFeedSource, isICloudSource, isMacSource } from '../shared/sources'
+import { isFeedSource, isICloudSource } from '../shared/sources'
 import { hasText } from '../shared/text'
-import { MacAccessSchema, type CalendarEvent, type GoogleClient } from '../shared/types'
+import type { CalendarEvent, GoogleClient } from '../shared/types'
 import { createAccountService, retainedRange, type AccountFailure, type AccountService } from './accounts/service'
 import { createAccountStore, type Codec } from './accounts/store'
 import { makeAlerts } from './alerts'
@@ -25,7 +25,7 @@ import { isFollowedSource } from './engine/migrate'
 import { keyText } from './engine/record'
 import { makeFeedService } from './feeds/service'
 import { createGoogleClientStore } from './google-client'
-import { makeEventKit, type EventKit } from './macos/eventkit'
+import { makeMacServices } from './macos/eventkit'
 import { fakeLocator, macModule } from './macos/location'
 import { makeMenuBarEvents } from './menu-bar-events'
 import { createWriteQueue, type PendingWrite, type QueuedWrite } from './pending-writes'
@@ -122,36 +122,23 @@ function signInPages(openBrowser: (url: string) => Effect.Effect<void, DesktopFa
   }
 }
 
-function writersFor(mac: EventKit, accounts: AccountService): (sourceId: string) => Writer {
-  /** @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them. */
-  const macWriter: Writer = {
-    create: (sourceId, fields) => mac.createEvent(sourceId, fields),
-    update: (change) => mac.updateEvent(change),
-    delete: (_sourceId, id, start, scope) => mac.deleteEvent(id, start, scope),
-    move: (event, start, targetSourceId) => mac.moveEvent(event.id, start, targetSourceId),
-  }
+function writersFor(accounts: AccountService): (sourceId: string) => Writer {
   const accountWriter: Writer = {
     create: (sourceId, fields) => accounts.createEvent(sourceId, fields, undefined, true),
-    // Google keeps an event's ID when it moves.
-    update: (change) => accounts.updateEvent(change).pipe(Effect.as(change.id)),
-    delete: (sourceId, id, _start, scope) => Effect.asVoid(accounts.deleteEvent(sourceId, id, scope)),
+    delete: (sourceId, id, scope) => Effect.asVoid(accounts.deleteEvent(sourceId, id, scope)),
     // Google keeps an event's ID when it moves to another calendar.
-    move: (event, _start, targetSourceId) =>
+    move: (event, targetSourceId) =>
       accounts.moveEvent(event.sourceId, event.id, targetSourceId, event.revision).pipe(Effect.as(event.id)),
   }
   const icloudWriter: Writer = {
     ...accountWriter,
-    update: (change) =>
-      accounts
-        .blockRevision(change.sourceId, change.id)
-        .pipe(Effect.flatMap((revision) => accountWriter.update({ ...change, revision }))),
-    delete: (sourceId, id, _start, scope) =>
+    delete: (sourceId, id, scope) =>
       accounts.blockRevision(sourceId, id).pipe(
         Effect.flatMap((revision) => accounts.deleteEvent(sourceId, id, scope, undefined, revision)),
         Effect.asVoid,
       ),
   }
-  return (sourceId) => (isMacSource(sourceId) ? macWriter : isICloudSource(sourceId) ? icloudWriter : accountWriter)
+  return (sourceId) => (isICloudSource(sourceId) ? icloudWriter : accountWriter)
 }
 
 /**
@@ -190,10 +177,7 @@ const sendWrite = (
   )
 }
 
-/**
- * Sends one queued write to its account. Once the account has the change, the engine checks the event's
- * blocks; the old code still moves the blocks on calendars of this Mac.
- */
+/** The engine checks blocks once the account has the change. */
 const performWith =
   (accounts: AccountService, blocks: BlockService, engine: BlockEngine, signals: SignalHub) =>
   (write: PendingWrite, keep: (write: PendingWrite) => Effect.Effect<void>): Effect.Effect<void, AccountFailure> =>
@@ -201,7 +185,6 @@ const performWith =
       const held = yield* sendWrite(accounts, write, keep)
 
       if (write.kind === 'update') {
-        signals.emit('notice', yield* blocks.follow(write.change))
         const uid = write.icloud?.uid
         yield* engine.originalChanged(write.change, 'changed', {
           scope: write.change.scope,
@@ -209,7 +192,7 @@ const performWith =
         })
       }
       if (write.kind === 'delete') {
-        signals.emit('notice', yield* blocks.forget({ sourceId: write.sourceId, id: write.id }, write.start))
+        signals.emit('notice', yield* blocks.forget({ sourceId: write.sourceId, id: write.id }))
         // The queue sends a delete only with the UID it is held to, which is the journal's for iCloud.
         yield* engine.originalChanged(write, 'deleted', {
           scope: write.scope,
@@ -284,13 +267,12 @@ const feedsLayer: Layer.Layer<Feeds, never, Signals | EventDb | Secrets> = Layer
 const writersLayer = Layer.effect(
   Writers,
   Effect.gen(function* () {
-    return writersFor(yield* MacHelper, yield* Accounts)
+    return writersFor(yield* Accounts)
   }).pipe(Effect.withSpan('layers.writers')),
 )
 
 /** What the engine asks of the calendars: those of Google and iCloud accounts. */
 function blockIO(accounts: AccountService): BlockIO {
-  // Calendars on this Mac and from links keep the old way; the engine never reads them.
   const elsewhere = { kind: 'unknown', reason: 'not a Google or iCloud calendar' } as const
   return {
     readBlock: (key) => (isFollowedSource(key.sourceId) ? accounts.blockFacts(key) : Effect.succeed(elsewhere)),
@@ -346,7 +328,7 @@ const blocksLayer = Layer.effect(
 )
 
 // Changes to account calendars are shown at once and sent from a queue, so they also work without a
-// connection. Changes to calendars on this Mac are local and fast, so `ipc.ts` makes them directly.
+// connection.
 const writesLayer = Layer.effect(
   Writes,
   Effect.gen(function* () {
@@ -369,20 +351,18 @@ const writesLayer = Layer.effect(
 /** The events MyCal holds for a range, from every calendar, as the window shows them, without asking the accounts. */
 const heldEventsReader = Effect.gen(function* () {
   const accounts = yield* Accounts
-  const mac = yield* MacHelper
   const feeds = yield* Feeds
   const writes = yield* Writes
   const links = yield* BlockLinks
   const engine = yield* Engine
   return (range: TimeRange | 'all'): Effect.Effect<CalendarEvent[], StoreFailed> =>
     Effect.gen(function* () {
-      // Feed and Mac recurrences can run forever. Expand those over the same months we sync for accounts.
+      // Feed recurrences can run forever. Expand those over the same months we sync for accounts.
       const expand = range === 'all' ? retainedRange(new Date(yield* Clock.currentTimeMillis)) : range
-      const [stored, { events: onMac }, { events: fromFeeds }] = yield* Effect.all(
-        [accounts.storedEvents(range), mac.events(expand), feeds.events(expand)],
-        { concurrency: 'unbounded' },
-      )
-      return yield* asShown(writes, links, engine, [...stored, ...onMac, ...fromFeeds])
+      const [stored, { events: fromFeeds }] = yield* Effect.all([accounts.storedEvents(range), feeds.events(expand)], {
+        concurrency: 'unbounded',
+      })
+      return yield* asShown(writes, links, engine, [...stored, ...fromFeeds])
     })
 }).pipe(Effect.withSpan('layers.heldEventsReader'))
 
@@ -390,7 +370,6 @@ const alertsLayer = Layer.effect(
   AlertTimers,
   Effect.gen(function* () {
     const accounts = yield* Accounts
-    const mac = yield* MacHelper
     const feeds = yield* Feeds
     const signals = yield* Signals
     return yield* makeAlerts({
@@ -401,9 +380,7 @@ const alertsLayer = Layer.effect(
         // A feed is fetched on its own beat; what MyCal holds of it is what there is.
         const fresh = isFeedSource(event.sourceId)
           ? feeds.events(startOf(event)).pipe(Effect.map((found) => found.events))
-          : isMacSource(event.sourceId)
-            ? mac.events(startOf(event)).pipe(Effect.map((found) => found.events))
-            : accounts.refreshEvents(event.sourceId, startOf(event))
+          : accounts.refreshEvents(event.sourceId, startOf(event))
         return fresh.pipe(Effect.map((events) => events.find((candidate) => candidate.id === event.id)))
       },
       onOpenEvent: () => {
@@ -426,33 +403,14 @@ const menuBarLayer = Layer.effect(
   }).pipe(Effect.withSpan('layers.menuBar')),
 )
 
-const MAC_CALENDAR_ACCESS = 'mac-calendar-access'
-
-const macHelperLayer = (testMode: TestMode | null): Layer.Layer<MacHelper, never, EventDb> =>
+const macHelperLayer = (testMode: TestMode | null): Layer.Layer<MacHelper> =>
   Layer.effect(
     MacHelper,
-    Effect.gen(function* () {
-      const store = yield* EventDb
-      const saved = yield* store
-        .setting(MAC_CALENDAR_ACCESS)
-        .pipe(orElseLogged('Not read: cached macOS Calendar access', () => null))
-      const initial =
-        saved === null ? undefined : Option.getOrUndefined(Schema.decodeUnknownOption(MacAccessSchema)(saved))
-      const cache = {
-        ...(initial === undefined ? {} : { initial }),
-        save: (access: string) =>
-          store
-            .saveSetting(MAC_CALENDAR_ACCESS, access)
-            .pipe(Effect.ignore({ log: 'Warn', message: 'Not saved: macOS Calendar access' })),
-      }
+    Effect.sync(() => {
       const native = macModule(binPath('location.node'))
-      const helper = yield* makeEventKit(
+      const helper = makeMacServices(
         testMode?.helper ?? binPath('eventkit-helper'),
         testMode ? fakeLocator(testMode.helper) : native,
-        undefined,
-        undefined,
-        undefined,
-        cache,
       )
       return { ...helper, secondaryDates: native.secondaryDates }
     }).pipe(Effect.withSpan('layers.macHelper')),

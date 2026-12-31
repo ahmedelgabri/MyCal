@@ -818,7 +818,7 @@ describe('a move made in MyCal', () => {
 
 describe('the links of blocks.json', () => {
   it.effect(
-    'tags each block once, and leaves links of this Mac, and those it cannot identify, as they are',
+    'tags each block once, and leaves links from feeds, and those it cannot identify, as they are',
     run((h) =>
       Effect.gen(function* () {
         const { links } = h
@@ -837,12 +837,12 @@ describe('the links of blocks.json', () => {
           target: { sourceId: HOME, id: 'old-weekly' },
           mode: 'busy',
         })
-        const onMac = {
-          source: { sourceId: 'mac:cal', id: 'x' },
+        const fromFeed = {
+          source: { sourceId: 'ics:cal', id: 'x' },
           target: { sourceId: HOME, id: 'y' },
           mode: 'busy' as const,
         }
-        yield* links.add(onMac)
+        yield* links.add(fromFeed)
 
         // The first try's answer is lost and MyCal stops before it reads back: the next start finishes it.
         h.world.offline.add(WORK)

@@ -90,10 +90,10 @@ export const DirectICloudInvitation: Story = {
   ),
 }
 
-export const MacInvitation: Story = {
+export const ICloudInvitation: Story = {
   render: (): JSX.Element => (
     <EventDetails
-      event={{ ...EVENT, sourceId: 'mac:personal', editable: false, response: 'pending' }}
+      event={{ ...EVENT, sourceId: 'icloud:lena/personal', editable: false, response: 'pending' }}
       anchor={ANCHOR}
       options={{ ...OPTIONS, actions: () => [] }}
       onClose={nothing}

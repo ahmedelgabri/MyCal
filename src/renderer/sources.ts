@@ -8,8 +8,6 @@ import type {
   AccountsResult,
   CalendarChoice,
   CalendarFeed,
-  MacCalendar,
-  MacCalendars,
   SourceError,
 } from '../shared/types'
 import { answerOf, askAgain, askedList } from './asked-list'
@@ -17,7 +15,7 @@ import { calendar, type RequestFailed } from './calendar-api'
 import type { CalendarLook } from './calendar-events'
 import { colorFor } from './colors'
 import { keptAtom, registry } from './registry'
-import { sidebarGroups, standsAlone } from './sidebar-order'
+import { sidebarGroups } from './sidebar-order'
 import { readJsonSetting, writeSetting } from './storage'
 
 const HIDDEN_KEY = 'hidden-accounts'
@@ -25,17 +23,6 @@ const COLLAPSED_KEY = 'collapsed-groups'
 const ORDER_KEY = 'sidebar-order'
 /** Remembered calendar colors so the first render draws events in their real colors before lists arrive. */
 const COLORS_KEY = 'calendar-colors'
-/** Each calendar keeps the color set in its own app; this fallback only shows before lists load. */
-
-/** @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them. */
-export const NO_MAC_CALENDARS: MacCalendars = { access: 'unsupported', calendars: [] }
-
-/**
- * macOS Calendar shows calendars without an account under "On My Mac".
- *
- * @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them.
- */
-export const macAccountName = (account: string): string => (account === '' ? 'On My Mac' : account)
 
 /**
  * The lists the sidebar shows, from the main process. Asked for again on purpose after a sign-in, a removal
@@ -43,28 +30,14 @@ export const macAccountName = (account: string): string => (account === '' ? 'On
  */
 const accountsList = askedList(calendar.listAccounts())
 const feedsList = askedList(calendar.listFeeds())
-/** @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them. */
-const macCalendarsList = askedList(calendar.macCalendars())
 export const accountsAnswer = answerOf(accountsList)
 export const feedsAnswer = answerOf(feedsList)
-/** @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them. */
-export const macCalendarsAnswer = answerOf(macCalendarsList)
 /** Whether a Google account is connected: other people's calendars, and some settings, work only with one. */
 export const hasGoogle = Atom.keepAlive(
   Atom.make((get) => (get(accountsAnswer)?.accounts ?? []).some((account) => account.provider === 'google')),
 )
 
 const accounts = (): AccountsResult['accounts'] => registry.get(accountsAnswer)?.accounts ?? []
-/** @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them. */
-const mac = (): MacCalendars => registry.get(macCalendarsAnswer) ?? NO_MAC_CALENDARS
-
-/**
- * The account a Mac calendar is named with: none when macOS made the account for that calendar alone.
- *
- * @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them.
- */
-const macAccountOf = (macCalendar: MacCalendar): string =>
-  standsAlone(macCalendar, mac().calendars) ? '' : macAccountName(macCalendar.account)
 // A calendar read from a link without a color of its own takes the palette, after the accounts.
 const feeds = (): (CalendarFeed & { color: string })[] =>
   (registry.get(feedsAnswer) ?? []).map((feed, i) => ({
@@ -100,14 +73,6 @@ const unordered = (): (CalendarChoice & { writable: boolean })[] => [
     ...(c.canAddMeet === undefined ? {} : { canAddMeet: c.canAddMeet }),
     ...(c.canInvite === true ? { canInvite: true } : {}),
     ...(c.canMove === true ? { canMove: true } : {}),
-  })),
-  ...mac().calendars.map((c) => ({
-    sourceId: c.id,
-    title: c.title,
-    // macOS Calendar gives MyCal an account's name, not its ID.
-    ...(macAccountOf(c) === '' ? {} : { account: { id: `mac:${c.account}`, name: macAccountOf(c), from: 'This Mac' } }),
-    color: c.color,
-    writable: c.writable,
   })),
   ...feeds().map((feed) => ({
     sourceId: feed.id,
@@ -147,11 +112,7 @@ export interface Sources {
   seedAccounts: Effect.Effect<void, RequestFailed>
   /** Asks the main process for each list again, and ends when it is there. */
   loadAccounts: Effect.Effect<void, RequestFailed>
-  /** @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them. */
-  loadMacCalendars: Effect.Effect<void, RequestFailed>
   loadFeeds: Effect.Effect<void, RequestFailed>
-  /** @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them. */
-  setMacCalendars: (next: MacCalendars) => void
 }
 
 /** Calendar IDs, as the sidebar stores its lists. */
@@ -175,8 +136,7 @@ export function createSources(): Sources {
     Atom.make((get) => {
       const accs = get(accountsAnswer)?.accounts ?? []
       const feedList = get(feedsAnswer) ?? []
-      const macList = (get(macCalendarsAnswer) ?? NO_MAC_CALENDARS).calendars
-      const places = sidebarGroups({ accounts: accs, feeds: feedList, mac: macList }, get(order)).flatMap((group) =>
+      const places = sidebarGroups({ accounts: accs, feeds: feedList }, get(order)).flatMap((group) =>
         group.calendars.map((c) => c.id),
       )
       const rank = new Map(places.map((id, i) => [id, i]))
@@ -189,15 +149,11 @@ export function createSources(): Sources {
       // Depend on all sources so updates refresh the map; feeds() and accountCalendars() fill palette fallbacks.
       const feedsLoaded = get(feedsAnswer)
       const accountsLoaded = get(accountsAnswer)
-      const macLoaded = get(macCalendarsAnswer)
-      const allLoaded = feedsLoaded !== undefined && accountsLoaded !== undefined && macLoaded !== undefined
+      const allLoaded = feedsLoaded !== undefined && accountsLoaded !== undefined
       const map = new Map<string, string>(allLoaded ? [] : Object.entries(cachedColors))
       for (const feed of feeds()) map.set(feed.id, feed.color)
-      for (const c of (macLoaded ?? NO_MAC_CALENDARS).calendars) {
-        if (c.color !== undefined) map.set(c.id, c.color)
-      }
       for (const c of accountCalendars()) map.set(c.id, c.color)
-      if (feedsLoaded !== undefined || accountsLoaded !== undefined || macLoaded !== undefined) {
+      if (feedsLoaded !== undefined || accountsLoaded !== undefined) {
         const serialized = JSON.stringify(Object.fromEntries(map))
         if (serialized !== lastWrittenColors) {
           lastWrittenColors = serialized
@@ -259,10 +215,7 @@ export function createSources(): Sources {
         return { calendar: fromAccount.title, account: fromAccount.person ? '' : fromAccount.account.email }
       const feed = feeds().find((f) => f.id === sourceId)
       if (feed) return { calendar: feed.title, account: feed.host }
-      const fromMac = mac().calendars.find((c) => c.id === sourceId)
-      return fromMac
-        ? { calendar: fromMac.title, account: macAccountOf(fromMac) }
-        : { calendar: 'Calendar', account: '' }
+      return { calendar: 'Calendar', account: '' }
     },
     calendars: () => choices().map(({ writable: _writable, ...choice }) => choice),
     writableCalendars: () =>
@@ -283,10 +236,6 @@ export function createSources(): Sources {
       Effect.asVoid,
     ),
     loadAccounts: askAgain(registry, accountsList),
-    loadMacCalendars: askAgain(registry, macCalendarsList),
     loadFeeds: askAgain(registry, feedsList),
-    setMacCalendars(next) {
-      registry.set(macCalendarsList, Option.some(next))
-    },
   }
 }

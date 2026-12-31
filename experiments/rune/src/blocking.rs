@@ -192,11 +192,7 @@ impl State {
         if let Some(uid) = &event.uid {
             of["uid"] = uid.as_str().into();
         }
-        let args = [
-            json!({ "sourceId": old.source_id, "id": old.id }),
-            event.start.as_str().into(),
-            of,
-        ];
+        let args = [json!({ "sourceId": old.source_id, "id": old.id }), of];
         self.ask(
             "removeBlock",
             args,

@@ -125,7 +125,7 @@ export const makeMenuBarEvents = Effect.fn('menubarevents.makeMenuBarEvents')(fu
 }: Deps): Effect.fn.Return<MenuBarEvents, never, Scope.Scope> {
   const saved = makeJsonFile(file, SavedPrefsSchema, DEFAULT_PREFS)
   let prefs = yield* saved.read.pipe(orElseLogged('Not read: the menu bar settings', () => DEFAULT_PREFS))
-  // Cached across minute ticks so the 60s countdown updates without re-reading SQLite, EventKit and feeds.
+  // Cached across minute ticks so the 60s countdown updates without re-reading SQLite and feeds.
   const heldCache = yield* Cache.makeWith(
     (key: string) => {
       const [start, end] = key.split('|').map(Number)

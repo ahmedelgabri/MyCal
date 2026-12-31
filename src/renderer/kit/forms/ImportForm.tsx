@@ -3,7 +3,7 @@ import { useState, type JSX } from 'react'
 import type { CalendarChoice, CalendarEvent, ImportedEvent, ImportedSeries, ImportFile } from '../../../shared/types'
 import { calendarOptions } from '../../calendar-options'
 import { formatEventTime, formatTime } from '../../dates'
-import { alreadyOn, canTake, repeatText } from '../../import-events'
+import { alreadyOn, repeatText } from '../../import-events'
 import { Button } from '../Button'
 import { Choices } from '../Choices'
 import { DialogActions } from '../Dialog'
@@ -156,11 +156,9 @@ export function ImportForm({
   const [only] = file.events
   const one = file.events.length === 1 && only !== undefined
 
-  const fits = file.events.filter((event) => canTake(event, sourceId))
-  const there = alreadyOn(fits, known, sourceId)
-  const chosen = again ? fits : fits.filter((event) => !there.has(event.uid))
+  const there = alreadyOn(file.events, known, sourceId)
+  const chosen = again ? file.events : file.events.filter((event) => !there.has(event.uid))
   const noteOf = (event: ImportedEvent): string | null => {
-    if (!fits.includes(event)) return 'not for this calendar'
     return there.has(event.uid) ? 'already there' : null
   }
   const first = file.events.at(0)
@@ -205,11 +203,6 @@ export function ImportForm({
           onChange={setSourceId}
         />
       </Row>
-      {fits.length < file.events.length && (
-        <p className="text-(--mc-text-2)">
-          {file.events.length - fits.length} of these repeat in a way that MyCal cannot write to a calendar on this Mac.
-        </p>
-      )}
       {there.size > 0 && (
         <div className="grid gap-2">
           <p>

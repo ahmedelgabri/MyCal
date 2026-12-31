@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use crate::model::{Account, Accounts, Calendar, Feed, SourceError, is_mac};
+use crate::model::{Account, Accounts, Calendar, Feed, SourceError};
 use crate::theme::{FALLBACK_COLOR, PALETTE};
 
 /// A calendar in a list to choose from.
@@ -260,9 +260,7 @@ impl Sources {
     /// What is wrong with an account or a calendar, from both lists of errors.
     pub fn errors(&self) -> impl Iterator<Item = &SourceError> {
         let listed = self.accounts.iter().flat_map(|list| &list.errors);
-        listed
-            .chain(&self.event_errors)
-            .filter(|error| !is_mac(&error.source_id))
+        listed.chain(&self.event_errors)
     }
 }
 

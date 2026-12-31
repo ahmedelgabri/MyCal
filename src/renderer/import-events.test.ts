@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { CalendarEvent, ImportedEvent } from '../shared/types'
-import { alreadyOn, canTake } from './import-events'
+import { alreadyOn } from './import-events'
 
 const imported = (uid: string, title: string, start: string): ImportedEvent => ({
   uid,
@@ -44,13 +44,4 @@ describe('alreadyOn', () => {
   it('looks only at the calendar asked about', () => {
     expect(alreadyOn(file, [known('home', 'Kickoff', '2027-03-03T09:00:00Z', 'a')], 'work')).toEqual(new Set())
   })
-})
-
-it('lets Google take any series, and a calendar on this Mac only one with a rule the forms know', () => {
-  const odd = {
-    ...imported('s', 'Odd', '2027-03-01T10:00:00.000Z'),
-    series: { lines: [], rule: null, skipped: [], moved: 0 },
-  }
-  expect(canTake(odd, 'account/main')).toBe(true)
-  expect(canTake(odd, 'mac:home')).toBe(false)
 })

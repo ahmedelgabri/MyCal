@@ -19,17 +19,17 @@ const REPEATS: ListOption<string>[] = [
 ].map((label) => ({ value: label, label }))
 
 const LENA = { id: 'google:lena', name: 'lena@studio.example', detail: 'Google' }
-const MAC_ICLOUD = { id: 'mac:iCloud', name: 'iCloud', detail: 'This Mac' }
+const ICLOUD = { id: 'icloud:lena', name: 'lena@example.test', detail: 'iCloud' }
 
 const CALENDARS: ListOption<string>[] = [
   { value: 'work', label: 'Work', color: '#3b78e7', group: LENA },
   { value: 'offsites', label: 'Team offsites', color: '#1e8e5a', group: LENA },
-  { value: 'home', label: 'Home', color: '#e0523d', group: MAC_ICLOUD },
+  { value: 'home', label: 'Home', color: '#e0523d', group: ICLOUD },
   {
     value: 'long',
     label: 'A calendar with a name so long that it cannot fit in the field or in the list',
     color: '#8a5cd6',
-    group: MAC_ICLOUD,
+    group: ICLOUD,
   },
 ]
 

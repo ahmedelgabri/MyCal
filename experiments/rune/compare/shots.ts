@@ -39,13 +39,6 @@ export interface Box {
   [look: string]: unknown
 }
 
-/** What MyCal Alpha leaves out: a button by its name, a section by its title, a part of a text. */
-export interface Without {
-  button: string
-  section: string
-  text: string
-}
-
 interface Options {
   /** The events of the window, a key of `EVENTS`. */
   data?: string
@@ -62,7 +55,6 @@ interface Options {
    * that failed.
    */
   answers?: Record<string, unknown>
-  without?: Without | undefined
   /** The picture shows what moves, this many milliseconds after the last step. */
   during?: number | undefined
   /** MyCal Alpha starts that motion this much later. */
@@ -72,19 +64,15 @@ interface Options {
 /** One picture of the window. */
 export interface Shot extends Required<Pick<Options, 'data' | 'dark' | 'size' | 'steps' | 'answers'>> {
   name: string
-  without: Without | undefined
   during: number | undefined
   late: number | undefined
   stored: Record<string, unknown>
 }
 
-/** The stories have calendars from macOS Calendar, which MyCal Alpha leaves out: they become an iCloud account. */
-const withoutMac = <T>(value: T): T => JSON.parse(JSON.stringify(value).replaceAll('"mac:', '"icloud:lena/')) as T
-
 const COLORS: Record<string, string> = { work: '#3b78e7', offsites: '#1e8e5a', holidays: '#7b8494' }
-const [google] = LISTED.accounts
+const [google, icloud] = LISTED.accounts
 
-const accounts = withoutMac([
+const accounts = [
   {
     ...google,
     calendars: [
@@ -109,9 +97,9 @@ const accounts = withoutMac([
     id: 'icloud:lena',
     provider: 'icloud',
     email: 'lena@home.example',
-    calendars: LISTED.mac.map(({ id, title, color }) => ({ id, title, color, writable: true, canInvite: true })),
+    calendars: icloud.calendars.map((calendar) => ({ ...calendar, canInvite: true })),
   },
-])
+]
 
 /** Events that go over days, weeks and midnight, and days with more than they have room for. */
 const event = (
@@ -187,29 +175,29 @@ const TOLD = [
   }),
   event('Gym', '2026-11-18T09:00:00Z', '2026-11-18T10:00:00Z', {
     deletable: true,
-    blockOf: { sourceId: 'mac:home', id: 'gym' },
+    blockOf: { sourceId: 'icloud:lena/home', id: 'gym' },
     blockStopped: 'changed',
   }),
   event('Dentist', '2026-11-18T12:00:00Z', '2026-11-18T13:00:00Z', {
-    blockOf: { sourceId: 'mac:family', id: 'dentist' },
+    blockOf: { sourceId: 'icloud:lena/family', id: 'dentist' },
   }),
   event('Workshop', '2026-11-19T09:00:00Z', '2026-11-19T10:00:00Z', {
     kind: 'focusTime',
     location: 'Zoom https://zoom.us/j/12345678901?pwd=x or the office',
     description: 'Passcode: 4242',
     blocks: [
-      { sourceId: 'mac:home', id: 'one', mode: 'busy' },
-      { sourceId: 'mac:family', id: 'two', mode: 'busy', stopped: 'changed' },
+      { sourceId: 'icloud:lena/home', id: 'one', mode: 'busy' },
+      { sourceId: 'icloud:lena/family', id: 'two', mode: 'busy', stopped: 'changed' },
     ],
   }),
   event('Dinner', '2026-11-19T17:00:00Z', '2026-11-19T19:00:00Z', {
-    sourceId: 'mac:home',
+    sourceId: 'icloud:lena/home',
     response: 'pending',
     replyable: true,
     guests: [{ email: 'lena@home.example', response: 'pending', self: true }],
   }),
   event('Football', '2026-11-20T17:00:00Z', '2026-11-20T18:30:00Z', {
-    sourceId: 'mac:family',
+    sourceId: 'icloud:lena/family',
     response: 'accepted',
     editable: false,
   }),
@@ -229,14 +217,14 @@ const EMOJI = [
   }),
 ]
 
-const EVENTS: Record<string, unknown> = withoutMac({
+const EVENTS: Record<string, unknown> = {
   emoji: EMOJI,
   told: TOLD,
   weeks: THREE_WEEKS,
   kinds: KINDS.map((kind) => kind.event),
   stacks: STACKS,
   long: [...LONG, ...THREE_WEEKS],
-})
+}
 
 /** What the main process would answer, by request name; every other request answers with nothing. */
 export const answers = (events: string): Record<string, unknown> => ({
@@ -285,7 +273,6 @@ const shot = (
     steps = [],
     kept = {},
     answers: own = {},
-    without,
     during,
     late,
   }: Options = {},
@@ -296,7 +283,6 @@ const shot = (
   size,
   steps,
   answers: own,
-  without,
   during,
   late,
   stored: {
@@ -388,16 +374,10 @@ const HEAD: Step = { hover: 'text=lena@studio.example' }
 const moving = (name: string, during: number, more: Options = {}): Shot[] =>
   THEMES.map((theme) => shot(`motion-${name}-${theme}`, { during, ...more, settings: { theme, ...more.settings } }))
 
-/** Calendars on this Mac go away on 1 January 2027, so MyCal Alpha never had them. */
-const NO_MAC = {
-  button: 'Calendars on this Mac',
-  section: 'This Mac',
-  text: ' If you also show the same calendars from this Mac, hide one copy.',
-}
 const BLOCK: Step[] = [{ right: [688, 384] }, { click: 'menu=Block on…' }]
 const FLOW = { click: '#add-account' }
 const flow = (name: string, { steps = [], ...more }: Options = {}): Shot =>
-  shot(`flow-${name}`, { without: NO_MAC, steps: [FLOW, ...steps], ...more })
+  shot(`flow-${name}`, { steps: [FLOW, ...steps], ...more })
 const GOOGLE = { click: 'text=Google, signed in from MyCal' }
 const ICLOUD: Step[] = [
   { click: 'text=iCloud, with an app-specific password' },
@@ -420,7 +400,6 @@ const FOUND = {
 /** A window that has nothing yet. */
 const first = (name: string, { steps = [], answers: own = {}, ...more }: Options = {}): Shot =>
   shot(`first-${name}`, {
-    without: NO_MAC,
     kept: { 'welcome-seen': undefined, 'hidden-accounts': [] },
     answers: {
       listAccounts: { accounts: [], errors: [] },
@@ -443,7 +422,6 @@ const tab = (name: string): Step => ({
 /** A section of Settings. */
 const settings = (name: string, section: string, { steps = [], ...more }: Options = {}): Shot =>
   shot(`settings-${name}`, {
-    without: NO_MAC,
     steps: [SETTINGS, ...(section === 'General' ? [] : [tab(section)]), ...steps],
     ...more,
   })

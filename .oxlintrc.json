@@ -50,10 +50,6 @@
       { "useFakeTimers": "Use `TestClock` from effect/testing, in an `it.effect` test." }
     ],
 
-    // Off until calendars on this Mac go (#233): that code is marked `@deprecated` and is still in use, and
-    // the editor shows each use struck through. Take this line out with that code, so that the rule
-    // again fails on a deprecated API of a library.
-    "typescript/no-deprecated": "off",
     // Off: a file holds what belongs together, such as a family of small error classes.
     "eslint/max-classes-per-file": "off",
 

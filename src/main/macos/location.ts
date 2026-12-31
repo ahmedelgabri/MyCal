@@ -40,7 +40,7 @@ export interface DateLabels {
 
 /**
  * Asks Core Location from MyCal's own process. Location Services keeps its switch only for an app that
- * Launch Services knows; asked from the EventKit helper, a bare program, the switch went back off.
+ * Launch Services knows; asked from the Contacts helper, a bare program, the switch went back off.
  */
 export function macModule(file: string): Locator & DateLabels {
   let opened: LocationModule | undefined

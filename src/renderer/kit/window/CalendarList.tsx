@@ -3,20 +3,11 @@ import { useState } from 'react'
 import type { CSSProperties, JSX, ReactNode } from 'react'
 
 import { PROVIDER_LABELS } from '../../../shared/sources'
-import type {
-  AccountCalendar,
-  AccountWithCalendars,
-  CalendarFeed,
-  Contact,
-  MacCalendar,
-  MacCalendars,
-  SourceError,
-} from '../../../shared/types'
+import type { AccountCalendar, AccountWithCalendars, CalendarFeed, Contact, SourceError } from '../../../shared/types'
 import { colorFor, drawable } from '../../colors'
 import { useDragOrder } from '../../drag-order'
 import type { BindDrag, DragProps } from '../../drag-order'
 import type { SidebarGroup } from '../../sidebar-order'
-import { macAccountName } from '../../sources'
 import { ContactLine } from '../forms/ContactLine'
 import { Bell, MutedBell } from '../icons'
 import { SearchList } from '../SearchList'
@@ -38,7 +29,7 @@ export interface CalendarListProps {
   onCollapse: (key: string) => void
   onReconnect: (account: AccountWithCalendars) => void
   onRemoveAccount: (account: AccountWithCalendars) => void
-  /** Opens the steps that add calendars: from this Mac, from Google, or from a link. */
+  /** Opens the steps to add an account or a link. */
   onAdd: () => void
   onRemoveFeed: (feed: CalendarFeed) => void
   /** Shows another person's calendar, by its address, and keeps it in the sidebar. */
@@ -49,10 +40,6 @@ export interface CalendarListProps {
   onColor: (sourceId: string, anchor: DOMRect) => void
   /** Imports events from a file into a calendar of this account; `sourceId` is the calendar picked at first. */
   onImport: (sourceId: string) => void
-  /** @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them. */
-  onRequestMacAccess: () => void
-  /** @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them. */
-  onOpenMacSettings: () => void
 }
 
 /** What a group in the sidebar gets: how it is dragged itself, and how its calendars are. */
@@ -179,7 +166,7 @@ function CalendarRow({
 }
 
 /**
- * The calendars of one account, or of one account in macOS Calendar: its name and buttons above them,
+ * The calendars of one account: its name and buttons above them,
  * and the calendars, which can be folded away.
  */
 function SourceGroup({
@@ -445,70 +432,6 @@ function FeedGroup({ feeds, drag, ...props }: GroupProps & { feeds: CalendarFeed
   )
 }
 
-/** @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them. */
-function MacGroup({
-  account,
-  calendars,
-  ...props
-}: GroupProps & { groupKey: string; account: string; calendars: MacCalendar[] }): JSX.Element {
-  const name = macAccountName(account)
-  return (
-    <SourceGroup {...props} name={name} label="This Mac" calendars={calendars}>
-      <ImportButton name={name} calendars={calendars} onImport={props.onImport} />
-    </SourceGroup>
-  )
-}
-
-/**
- * What stands in for the calendars on this Mac while MyCal may not read them, or could not.
- *
- * @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them.
- */
-function MacAccess({
-  mac,
-  error,
-  ...props
-}: CalendarListProps & { mac: MacCalendars; error: string | undefined }): JSX.Element | null {
-  let body: JSX.Element
-  // oxlint-disable-next-line mycal/no-switch -- This code goes with the calendars on this Mac (#233).
-  switch (mac.access) {
-    case 'unsupported':
-      return null
-    case 'notDetermined':
-      body = (
-        <button type="button" className="sidebar-action" onClick={props.onRequestMacAccess}>
-          Connect calendars on this Mac
-        </button>
-      )
-      break
-    case 'denied':
-    case 'writeOnly':
-      body = (
-        <>
-          <p className="sidebar-note">Calendar access is off for this app.</p>
-          <button type="button" className="sidebar-action" onClick={props.onOpenMacSettings}>
-            Open System Settings
-          </button>
-        </>
-      )
-      break
-    case 'granted':
-      if (error === undefined) return null
-      body = <p className="sidebar-note">{error}</p>
-      break
-    default: {
-      const unhandled: never = mac.access
-      throw new TypeError(`Unknown calendar access: ${String(unhandled)}`)
-    }
-  }
-  return (
-    <section className="calendars" id="mac-section">
-      <h2 className="section-title">This Mac</h2>
-      <div id="mac-calendars">{body}</div>
-    </section>
-  )
-}
-
 function Group({ group, ...props }: GroupProps & { group: SidebarGroup; errors: SourceError[] }): JSX.Element {
   return Match.value(group).pipe(
     Match.discriminatorsExhaustive('kind')({
@@ -517,29 +440,22 @@ function Group({ group, ...props }: GroupProps & { group: SidebarGroup; errors: 
       ),
       people: ({ calendars }) => <PeopleGroup {...props} people={calendars} />,
       feeds: ({ calendars }) => <FeedGroup {...props} feeds={calendars} />,
-      mac: ({ key, account, calendars }) => (
-        <MacGroup {...props} groupKey={key} account={account} calendars={calendars} />
-      ),
     }),
   )
 }
 
 /**
- * The sidebar's calendar lists: a group per account, for other people, for links and per account on this
- * Mac. The user drags a group, or a calendar inside its group, to order them.
+ * Drag a group, or a calendar inside its group, to change the order.
  */
 export function CalendarList({
   groups,
   errors,
-  mac,
   onReorder,
   ...props
 }: CalendarListProps & {
   groups: SidebarGroup[]
   /** What went wrong per account or calendar; each is shown at its group. */
   errors: SourceError[]
-  /** @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them. */
-  mac: MacCalendars
   /** The group keys, or the calendars of one group, in their new order after a drag. */
   onReorder: (keys: string[]) => void
 }): JSX.Element {
@@ -562,7 +478,6 @@ export function CalendarList({
           ))}
         </ul>
       </section>
-      <MacAccess {...props} mac={mac} error={errors.find((e) => e.sourceId === 'mac')?.message} />
     </>
   )
 }

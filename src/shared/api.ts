@@ -46,7 +46,6 @@ import type {
   ImportedEvent,
   InviteReply,
   MacPlace,
-  MacCalendars,
   NotificationPrefs,
   MenuBarPrefs,
   Provider,
@@ -106,7 +105,7 @@ export interface CalendarApi {
   /** Returns warnings about blocks that could not follow; the event itself was changed. */
   updateEvent(change: EventChange): Promise<string[]>
   dismissWriteIssue(key: number): Promise<void>
-  /** `start` is the occurrence's current start; EventKit needs it to find the occurrence. Returns block warnings. */
+  /** Returns block warnings. */
   deleteEvent(
     sourceId: string,
     id: string,
@@ -137,8 +136,8 @@ export interface CalendarApi {
   onFeedsChanged(listener: () => void): void
   /** How often, in minutes, MyCal fetches the calendars it reads from links. */
   setFeedRefreshMinutes(minutes: number): Promise<void>
-  /** How an existing event repeats, read from its series. `start` is the occurrence's start. */
-  repeatOf(event: EventKey, start: string): Promise<CurrentRepeat>
+  /** How an existing event repeats, read from its series. */
+  repeatOf(event: EventKey): Promise<CurrentRepeat>
   /** Ask during onboarding. The helper checks the current system permission on each search. */
   requestMacContacts(): Promise<void>
   /**
@@ -162,23 +161,13 @@ export interface CalendarApi {
   setWorkingLocation(event: EventKey, change: WorkingLocationChange | null): Promise<void>
   /** Answers an invitation on a Google calendar, for one occurrence or the series, with an optional note. */
   respond(event: EventIntent, reply: InviteReply, scope: EditScope, note?: string): Promise<void>
-  /** Moves an event to another calendar of the same account, or between calendars on this Mac. */
-  moveEvent(event: EventIntent, start: string, targetSourceId: string): Promise<void>
+  /** Moves an event to another calendar of the same account. */
+  moveEvent(event: EventIntent, targetSourceId: string): Promise<void>
   /** Creates a linked block for `source` on another calendar. */
   blockEvent(source: EventKey, fields: EventFields, targetSourceId: string, mode: BlockMode): Promise<void>
   /** `of`: the original the window showed the block for; nothing is deleted when it is bound to another now. */
-  removeBlock(block: EventKey, start: string, of?: BlockOrigin): Promise<void>
-  /** @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them. */
-  macCalendars(): Promise<MacCalendars>
-  /**
-   * Shows the macOS permission prompt the first time; later calls only report the status.
-   *
-   * @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them.
-   */
-  requestMacAccess(): Promise<MacCalendars>
-  /** @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them. */
-  openMacPrivacySettings(): Promise<void>
-  /** Writes the color to Google Calendar or macOS Calendar. */
+  removeBlock(block: EventKey, of?: BlockOrigin): Promise<void>
+  /** Writes the calendar color to its provider. */
   setCalendarColor(sourceId: string, color: string): Promise<void>
   copyText(text: string): Promise<void>
   /** The MyCal that runs, such as "0.4.0". */
@@ -256,12 +245,6 @@ export interface CalendarApi {
   onEventsChanged(listener: () => void): void
   /** MyCal is about to quit: the listener sends what the window holds back, and MyCal waits for it. */
   onQuit(listener: () => Promise<void>): void
-  /**
-   * Something changed in macOS Calendar: a calendar was added, renamed, recolored or removed, or an event changed.
-   *
-   * @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them.
-   */
-  onMacCalendarsChanged(listener: () => void): void
   /** Something the user should know that no request of theirs is waiting for, such as a change an account refused. */
   onNotice(listener: (message: string) => void): void
   syncStatus(): Promise<SyncStatus>
@@ -323,7 +306,7 @@ export const REQUEST_ARGS: { [K in Request]: Schema.Decoder<Parameters<CalendarA
   removeFeed: args(Text),
   renameFeed: args(Text, Text),
   setFeedRefreshMinutes: args(Count.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 1440 }))),
-  repeatOf: args(EventKeySchema, Text),
+  repeatOf: args(EventKeySchema),
   requestMacContacts: args(),
   macPlace: args(Flag),
   secondaryDates: args(
@@ -339,12 +322,9 @@ export const REQUEST_ARGS: { [K in Request]: Schema.Decoder<Parameters<CalendarA
   searchRooms: args(Text, Text, Text, Text),
   setWorkingLocation: args(EventKeySchema, Schema.NullOr(WorkingLocationChangeSchema)),
   respond: args(EventIntentSchema, InviteReplySchema, EditScopeSchema, Schema.optional(Text)),
-  moveEvent: args(EventIntentSchema, Text, Text),
+  moveEvent: args(EventIntentSchema, Text),
   blockEvent: args(EventKeySchema, EventFieldsSchema, Text, BlockModeSchema),
-  removeBlock: args(EventKeySchema, Text, Schema.optional(BlockOriginSchema)),
-  macCalendars: args(),
-  requestMacAccess: args(),
-  openMacPrivacySettings: args(),
+  removeBlock: args(EventKeySchema, Schema.optional(BlockOriginSchema)),
   setCalendarColor: args(Text, Text),
   copyText: args(Text),
   appVersion: args(),

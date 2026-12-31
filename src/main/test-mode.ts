@@ -8,8 +8,8 @@ import type { GoogleEndpoints } from './providers/google'
 import { errorMessage } from './settle'
 
 /**
- * End-to-end tests run the built app with a throwaway profile, a local stand-in for Google and a fake
- * EventKit helper, so they never touch real calendars. See AGENTS.md.
+ * End-to-end tests use a throwaway profile, local calendar servers and a fake Contacts helper.
+ * Nothing touches real calendars or contacts. See AGENTS.md.
  */
 export interface TestMode {
   userData: string

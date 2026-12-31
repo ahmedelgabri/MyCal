@@ -492,9 +492,6 @@ impl Backend {
         let mut events = self.db().overlaid(&ids, range)?;
         // A queued edit can outlive a subscription or a temporary person lookup.
         events.retain(|event| active.contains(text(event, "sourceId")));
-        if let Ok(rows) = self.mac.events(range.unwrap_or_else(retained)).await {
-            events.extend(rows);
-        }
         events.extend(self.feed_events(range.unwrap_or_else(retained))?);
         if let Some(range) = range {
             events.retain(|e| range.overlaps(e))
@@ -504,18 +501,10 @@ impl Backend {
     }
 
     pub(super) async fn events(self: &Arc<Self>, range: Range) -> Result<Value> {
-        let (view, mac) = tokio::join!(self.view(range), self.mac.events(range));
-        let (mut included, mut errors) = view?;
+        let (mut included, mut errors) = self.view(range).await?;
         let sources = self.calendars_by_hash()?;
         let active: HashSet<_> = sources.values().collect();
-        let mut local = match mac {
-            Ok(rows) => rows,
-            Err(error) => {
-                errors.push(json!({"sourceId":"mac","message":error.to_string()}));
-                Vec::new()
-            }
-        };
-        local.extend(self.feed_events(range)?);
+        let local = self.feed_events(range)?;
         // A write can invalidate a completed list while another calendar is
         // still responding. Retry just those sources, never stale delta rows.
         let mut retried = false;
@@ -559,7 +548,7 @@ impl Backend {
             }
             retried = true;
         };
-        events.append(&mut local);
+        events.extend(local);
         for write in &writes {
             write.apply(&mut events);
         }
@@ -694,7 +683,6 @@ impl Backend {
     pub async fn flush_on_exit(&self) {
         self.flush_writes().await;
         let _blocks = self.block_pass.lock().await;
-        // An EventKit edit can still be updating its linked calendar.
         let _links = self.link_edits.lock().await;
     }
 

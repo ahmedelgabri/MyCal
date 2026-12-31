@@ -28,7 +28,7 @@ export type SecondaryDate = typeof SecondaryDateSchema.Type
 /** A list as the window sends it. */
 const List = <S extends Schema.Top>(item: S): Schema.mutable<Schema.$Array<S>> => Schema.mutable(Schema.Array(item))
 
-/** Calendar providers MyCal signs in to. Calendars on this Mac come through EventKit instead. */
+/** Calendar providers MyCal signs in to. */
 export const ProviderSchema = Schema.Literals(['google', 'icloud'])
 export type Provider = typeof ProviderSchema.Type
 
@@ -185,7 +185,7 @@ export const CalendarEventSchema = Schema.Struct({
    * The occurrences of a series share one.
    */
   uid: Schema.optional(Schema.String),
-  /** The account or Mac calendar the event comes from. Drives color and visibility. */
+  /** The calendar the event comes from. Drives color and visibility. */
   sourceId: Schema.String,
   title: Schema.String,
   /** ISO 8601 instant for timed events, `YYYY-MM-DD` for all-day events. */
@@ -254,7 +254,7 @@ const RepeatUnitSchema = Schema.Literals(['day', 'week', 'month', 'year'])
 export type RepeatUnit = typeof RepeatUnitSchema.Type
 
 /** How an event repeats: every `interval` units, from its own start. */
-export const RepeatRuleSchema = Schema.Struct({
+const RepeatRuleSchema = Schema.Struct({
   unit: RepeatUnitSchema,
   interval: Schema.Number,
   /** For weeks: the days it falls on, 0 for Sunday as in Date.getDay(). Without them, the start's weekday. */
@@ -333,7 +333,7 @@ export type EditScope = typeof EditScopeSchema.Type
 
 export const EventChangeSchema = Schema.Struct({
   ...EventIntentSchema.fields,
-  /** The event as it was before the change; locates EventKit occurrences and shifts series. */
+  /** The event as it was before the change; used to shift series. */
   previous: EventFieldsSchema,
   fields: EventFieldsSchema,
   scope: EditScopeSchema,
@@ -373,29 +373,8 @@ export interface MacPlace {
   longitude?: number
 }
 
-export const MacAccessSchema = Schema.Literals(['granted', 'notDetermined', 'writeOnly', 'denied', 'unsupported'])
+export const MacAccessSchema = Schema.Literals(['granted', 'notDetermined', 'denied', 'unsupported'])
 export type MacAccess = typeof MacAccessSchema.Type
-
-/**
- * A calendar from macOS Calendar (iCloud, Exchange, local and so on), read through EventKit.
- *
- * @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them.
- */
-export interface MacCalendar {
-  /** Source ID used on events, `mac:<EventKit calendar identifier>`. */
-  id: string
-  title: string
-  /** The account it belongs to in macOS Calendar, such as "iCloud". */
-  account: string
-  color: string
-  writable: boolean
-}
-
-/** @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them. */
-export interface MacCalendars {
-  access: MacAccess
-  calendars: MacCalendar[]
-}
 
 /** A native right-click menu, built by the renderer and shown by the main process. */
 export type ContextMenuItem =
@@ -422,7 +401,7 @@ export type MenuIcon = 'edit' | 'duplicate' | 'calendar' | 'trash' | 'video' | '
 /** The account a calendar is read through, as lists group calendars by its ID and name the group. */
 interface ChoiceAccount {
   id: string
-  /** Its address, or the name macOS Calendar gives it. */
+  /** Its address. */
   name: string
   /** Where it is from, such as "Google": two accounts can have one address. */
   from: string
@@ -477,7 +456,7 @@ export type MenuBarPrefs = typeof MenuBarPrefsSchema.Type
 const ImportedSeriesSchema = Schema.Struct({
   /** The RRULE and RDATE lines as the file has them. */
   lines: List(Schema.String),
-  /** The rule as MyCal's forms know it, or null for one they cannot show. A calendar on this Mac takes only these. */
+  /** The rule as MyCal's forms know it, or null for one they cannot show. */
   rule: Schema.NullOr(RepeatRuleSchema),
   /** How many times it happens, and the start of its last time. Neither for a series with no end. */
   count: Schema.optional(Schema.Number),

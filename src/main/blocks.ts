@@ -47,21 +47,23 @@ export interface LinkStore {
   removeAccount: (accountId: string) => Effect.Effect<void, StoreFailed>
   /** After the original moved to another calendar, its blocks stay linked to it. */
   renameSource: (from: EventKey, to: EventKey) => Effect.Effect<void, StoreFailed>
-  /** Mac event IDs include the start time, so a moved block gets a new ID. Applied in one write. */
-  renameTargets: (renames: { from: EventKey; to: EventKey }[]) => Effect.Effect<void, StoreFailed>
 }
+
+// Retire links without touching either event. A surviving account event is no longer a read-only block.
+const active = (links: BlockLink[]): BlockLink[] =>
+  links.filter(({ source, target }) => !source.sourceId.startsWith('mac:') && !target.sourceId.startsWith('mac:'))
 
 export function createLinkStore(file: string): LinkStore {
   const onDisk = makeJsonFile(file, Schema.mutable(Schema.Array(BlockLinkSchema)), [])
   // Kept in memory after the first read so `asShown` never re-reads `blocks.json` on every view load.
-  const cache = makeValueCache(onDisk.read)
+  const cache = makeValueCache(onDisk.read.pipe(Effect.map(active)))
 
   const update = (change: (current: BlockLink[]) => BlockLink[]): Effect.Effect<void, StoreFailed> =>
     Effect.suspend(() => {
       let next: BlockLink[] | undefined
       return onDisk
         .update((current) => {
-          next = change(current)
+          next = change(active(current))
           return next
         })
         .pipe(Effect.tap(() => (next === undefined ? cache.invalidate : cache.set(next))))
@@ -83,14 +85,5 @@ export function createLinkStore(file: string): LinkStore {
     },
     renameSource: (from, to) =>
       update((links) => links.map((l) => (sameKey(l.source, from) ? { ...l, source: to } : l))),
-    renameTargets: (renames) =>
-      renames.length === 0
-        ? Effect.void
-        : update((links) =>
-            links.map((l) => {
-              const rename = renames.find(({ from }) => sameKey(l.target, from))
-              return rename ? { ...l, target: rename.to } : l
-            }),
-          ),
   }
 }

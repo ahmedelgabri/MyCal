@@ -18,7 +18,7 @@ import { keptAtom, registry } from './registry'
 import { settingCommands } from './setting-commands'
 import type { AccountLine, GoogleProjectLine, SettingsActions, SettingsStart } from './setting-list'
 import type { Settings, SettingsStore } from './settings'
-import { accountsAnswer, feedsAnswer, hasGoogle, macAccountName, macCalendarsAnswer } from './sources'
+import { accountsAnswer, feedsAnswer, hasGoogle } from './sources'
 import { loadAllThemeFonts } from './theme-fonts'
 import { checkForUpdate } from './UpdateBanner'
 
@@ -70,12 +70,10 @@ export interface AccountActions {
   signInToGoogle: () => void
 }
 
-/** What MyCal reads: each account, the calendars of this Mac, and each calendar from a link. */
+/** What MyCal reads: each account and each calendar from a link. */
 function useAccountLines({ removeAccount, removeFeed }: AccountActions): AccountLine[] {
   const accounts = useAtomValue(accountsAnswer)?.accounts ?? []
-  const mac = useAtomValue(macCalendarsAnswer)?.calendars ?? []
   const feeds = useAtomValue(feedsAnswer) ?? []
-  const [first = '', ...others] = [...new Set(mac.map(({ account }) => macAccountName(account)))]
   return [
     ...accounts.map((account) => ({
       id: account.id,
@@ -88,21 +86,6 @@ function useAccountLines({ removeAccount, removeFeed }: AccountActions): Account
         },
       },
     })),
-    ...(mac.length > 0
-      ? [
-          {
-            id: 'mac',
-            name: 'Calendars on this Mac',
-            detail: `${first}${others.length > 0 ? ` and ${counted(others.length, 'more account')}` : ''}, ${counted(mac.length, 'calendar')}.`,
-            action: {
-              label: 'Open macOS settings',
-              run: () => {
-                run(calendar.openMacPrivacySettings())
-              },
-            },
-          },
-        ]
-      : []),
     ...feeds.map((feed) => ({
       id: feed.id,
       name: feed.title,

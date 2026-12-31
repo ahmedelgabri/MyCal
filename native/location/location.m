@@ -1,5 +1,5 @@
 // Asks Core Location where this Mac is, from MyCal's own process. Location Services keeps its setting per
-// app, and only for an app Launch Services knows: asked from the EventKit helper, a bare program, the
+// app, and only for an app Launch Services knows: asked from the Contacts helper, a bare program, the
 // switch in System Settings went back off at once. See docs/DECISIONS.md.
 //
 //   status(done)    calls done({ status }) once: "granted", "notDetermined" or "denied"; never asks.

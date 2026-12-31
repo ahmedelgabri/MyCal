@@ -15,8 +15,6 @@ import {
   deleteEvent,
   EMAIL,
   expect,
-  MAC_HOME,
-  macEvent,
   openEditEvent,
   openNewEvent,
   pick,
@@ -29,8 +27,6 @@ import { afterRestart, directSignIn, test } from './icloud'
 import type { DesktopApp } from './webkit'
 
 const buildCommit = process.env['MAIN_VITE_COMMIT'] ?? 'local build'
-
-test.use({ macCalendar: { ...MAC_HOME, events: [macEvent('dentist', 'Dentist', 8, 9)] } })
 
 test('keeps local colors for iCloud and people across calendar list refreshes', async ({ page, google }) => {
   await directSignIn(page)
@@ -58,7 +54,7 @@ test('keeps local colors for iCloud and people across calendar list refreshes', 
   expect(colors).toEqual(['#123456', '#abcdef'])
 })
 
-test('connects direct iCloud alongside Google and EventKit, keeps a complete cache and reconnects the same principal', async ({
+test('connects direct iCloud alongside Google, keeps a complete cache and reconnects the same principal', async ({
   app,
   page,
   dav,
@@ -76,9 +72,7 @@ test('connects direct iCloud alongside Google and EventKit, keeps a complete cac
   await expect(flow).toBeHidden()
   await signIn(page)
   await Promise.all(
-    ['Dentist', 'Standup', 'Direct appointment'].map(async (title) =>
-      expect(calendarEvents(page, title)).toBeVisible(),
-    ),
+    ['Standup', 'Direct appointment'].map(async (title) => expect(calendarEvents(page, title)).toBeVisible()),
   )
 
   google.people.push({

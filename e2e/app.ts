@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -43,34 +43,6 @@ export const timedEvent = (id: string, summary: string, from: number, to: number
   end: { dateTime: today(to) },
 })
 
-const HOME: MacData['calendars'][number] = {
-  id: 'home',
-  title: 'Home',
-  source: 'iCloud',
-  color: '#ff2d55',
-  writable: true,
-}
-
-/** macOS Calendar with access given, and one empty calendar in it: Home. */
-export const MAC_HOME: MacData = { status: 'granted', calendars: [HOME], events: [], writes: [] }
-
-/**
- * An event on Home today, from one hour to another, as the EventKit helper gives it.
- *
- * @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them.
- */
-export const macEvent = (id: string, title: string, from: number, to: number): MacData['events'][number] => ({
-  id,
-  calendarId: 'home',
-  title,
-  start: today(from),
-  end: today(to),
-  allDay: false,
-  busy: true,
-  recurring: false,
-  editable: true,
-})
-
 /** A test that makes the page fail on purpose starts the error text with this, so the error does not fail it. */
 export const ON_PURPOSE = 'e2e: '
 
@@ -103,13 +75,13 @@ interface Fixtures {
   icloudUrl: string | undefined
   /** False starts MyCal as a downloaded build: without a Google client ID and secret. */
   hasGoogleClient: boolean
-  /** What macOS Calendar holds at the start. By default MyCal has no access to it. */
-  macCalendar: MacData
+  /** Contacts available to the fake helper at startup. */
+  macContacts: MacData
   /** Only updater tests give MyCal a local release feed. */
   updates: boolean
   /** True starts MyCal as a new user sees it: with the welcome. By default the welcome was seen before. */
   welcome: boolean
-  /** The file the fake helper reads; writing it is a change in macOS Calendar. */
+  /** The file used by the fake Contacts helper. */
   macFile: string
   /** `blocks.json` as an older MyCal left it: which event each block was made from. */
   blockLinks: { source: EventKey; target: EventKey; mode: 'busy' | 'details' }[]
@@ -120,16 +92,6 @@ interface Fixtures {
   page: Page
   /** Errors the page reported; every test fails if any are left at the end. */
   pageErrors: string[]
-}
-
-/**
- * Writes the fake macOS data in one step, a new file renamed over the old one: the fake helper that reads
- * it meanwhile would otherwise get half of it.
- */
-export function writeMacData(file: string, data: MacData): void {
-  const next = `${file}.next`
-  writeFileSync(next, JSON.stringify(data))
-  renameSync(next, file)
 }
 
 /**
@@ -166,7 +128,7 @@ export const launchElectron = async (userData: string, env: NodeJS.ProcessEnv): 
   })
 
 /**
- * Starts the built app in test mode: a throwaway profile, the fake Google server and the fake EventKit
+ * Starts the built app in test mode: a throwaway profile, the fake Google server and the fake Contacts
  * helper. Nothing reaches real calendars, tokens or the Keychain.
  */
 export const test = base.extend<Fixtures>({
@@ -189,13 +151,13 @@ export const test = base.extend<Fixtures>({
   welcome: [false, { option: true }],
   updates: [false, { option: true }],
   icloudUrl: [undefined, { option: true }],
-  macCalendar: [{ status: 'notDetermined', calendars: [], events: [], writes: [] }, { option: true }],
+  macContacts: [{ writes: [] }, { option: true }],
   blockLinks: [[], { option: true }],
 
-  macFile: async ({ macCalendar }, use) => {
+  macFile: async ({ macContacts }, use) => {
     const folder = await mkdtemp(path.join(os.tmpdir(), 'mycal-e2e-mac-'))
     const file = path.join(folder, 'mac-data.json')
-    writeMacData(file, macCalendar)
+    writeFileSync(file, JSON.stringify(macContacts))
     await use(file)
     await rm(folder, { recursive: true, force: true })
   },
@@ -254,13 +216,11 @@ export const test = base.extend<Fixtures>({
     })
     // At both loads of the start below, not after: a test that reloads the page is at MyCal's next start.
     // Set at the first load only, it was undone when MyCal marked the welcome as seen before the reload.
-    // The notice about calendars on this Mac going away was seen today.
     await app.context().addInitScript(
       ({ seen }) => {
         if (sessionStorage.getItem('e2e-started') !== null) return
         if (seen) localStorage.setItem('welcome-seen', 'yes')
         else localStorage.removeItem('welcome-seen')
-        localStorage.setItem('mac-notice-shown', new Date().toLocaleDateString('sv'))
       },
       { seen: !welcome },
     )

@@ -17,7 +17,7 @@ flowchart LR
   preload <--> ipc
   cli["mycal command"] -- "mycal.sock" --> ipc
   services --> net(["Google, iCloud CalDAV,<br/>iCal links"])
-  services --> helper["EventKit helper<br/>Swift, child process"] --> mac(["macOS Contacts,<br/>Location, Maps"])
+  services --> helper["Contacts helper<br/>Swift, child process"] --> mac(["macOS Contacts,<br/>Location, Maps"])
   services --> locator["Location module<br/>Node-API"] --> mac
   services --> bar(["Menu bar, Dock,<br/>notifications"])
   services -. "encrypts secrets" .-> keychain[("macOS Keychain")]

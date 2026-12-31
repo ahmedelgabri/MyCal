@@ -33,7 +33,5 @@ export function useStoryListProps(
     onSavePerson: nothing,
     onColor: nothing,
     onImport: nothing,
-    onRequestMacAccess: nothing,
-    onOpenMacSettings: nothing,
   }
 }

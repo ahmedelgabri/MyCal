@@ -55,7 +55,7 @@ function Checks(): JSX.Element {
   ]
   return (
     <div className="grid w-64 text-(length:--mc-control-text)">
-      <CalendarGroup name="iCloud" detail="This Mac">
+      <CalendarGroup name="lena@example.test" detail="iCloud">
         {calendars.map((calendar) => (
           <label key={calendar.id} className="flex items-center gap-[9px] px-1.5 py-[5px]">
             <CalendarCheck

@@ -27,7 +27,7 @@ app.dock?.hide()
 const source = stripTypeScriptTypes(readFileSync(path.join(import.meta.dirname, 'page.ts'), 'utf8'))
 const IN_PAGE = `var compare = (() => {
 ${source.replaceAll(/^export /gmu, '')}
-return { prepare, place, hide, measure, freeze }
+return { prepare, place, measure, freeze }
 })();`
 
 /** A call of a function of page.ts, as code for the page. */
@@ -154,7 +154,7 @@ class Stage {
 }
 
 async function draw(shot: Shot): Promise<void> {
-  const { name, steps, without, during } = shot
+  const { name, steps, during } = shot
   const stage = new Stage(shot)
   await stage.open(shot)
   const done: Step[] = []
@@ -169,8 +169,6 @@ async function draw(shot: Shot): Promise<void> {
     const rest = during === undefined ? 600 : 1000
     // oxlint-disable-next-line no-await-in-loop -- See above.
     await pause(held ? 350 : rest)
-    // oxlint-disable-next-line no-await-in-loop -- See above.
-    if (without) await stage.ask(call('hide', without))
   }
   const { data: png } = (await stage.send('Page.captureScreenshot', { format: 'png' })) as { data: string }
   const boxes = (await stage.ask(call('measure'))) as Box[]

@@ -1,7 +1,5 @@
 import type { CSSProperties, JSX, ReactNode } from 'react'
 
-import { forThePage, ICONS } from '../../../app-icon'
-import { AppIcon } from '../../AppIcon'
 import { Button } from '../../Button'
 import { CalendarCheck, CalendarGroup } from '../../CalendarCheck'
 import { cn } from '../../cn'
@@ -147,18 +145,13 @@ const WAY = 'grid w-full grid-cols-[34px_1fr_auto] items-center gap-x-3 gap-y-0.
 export function Way({
   glyph,
   name,
-  tag,
   note,
   action,
   onPick,
-  retired = false,
 }: {
   glyph: ReactNode
   name: string
-  tag?: ReactNode
   note: string
-  /** A way that is going away: dimmed, and a click only says why. */
-  retired?: boolean
   /** A button of its own at the right. With it the card stands out as the way most people take. */
   action?: ReactNode
   /** Without `action`: a click anywhere on the card. */
@@ -175,10 +168,7 @@ export function Way({
       >
         {glyph}
       </span>
-      <b className="flex items-center gap-2 font-semibold">
-        {name}
-        {tag}
-      </b>
+      <b className="flex items-center gap-2 font-semibold">{name}</b>
       <small className="col-start-2 text-[12.5px] font-normal text-(--mc-text-2)">{note}</small>
       <span className="col-start-3 row-span-2 row-start-1 text-(--mc-text-3) [&>svg]:size-4">
         {action ?? <ChevronRight />}
@@ -191,24 +181,13 @@ export function Way({
     <button
       type="button"
       onClick={onPick}
-      aria-disabled={retired || undefined}
       className={cn(
         WAY,
         'py-3 shadow-[inset_0_0_0_1px_var(--mc-line)] outline-none hover:bg-(--mc-hover) focus-visible:ring-2 focus-visible:ring-(--mc-ring)',
-        retired && 'opacity-55',
       )}
     >
       {inside}
     </button>
-  )
-}
-
-/** A word on a way, such as "Going away". */
-export function WayTag({ children }: { children: ReactNode }): JSX.Element {
-  return (
-    <span className="rounded-[9px] bg-(--mc-field) px-[7px] py-px text-[11px] font-medium text-(--mc-text-2) shadow-[inset_0_0_0_1px_var(--mc-line)]">
-      {children}
-    </span>
   )
 }
 
@@ -235,31 +214,6 @@ export function Todo({ steps }: { steps: ReactNode[] }): JSX.Element {
         </li>
       ))}
     </ol>
-  )
-}
-
-/** A picture of the question macOS asks next, with the answer to give marked. It is not the real question. */
-export function SystemAsk(): JSX.Element {
-  return (
-    <div
-      aria-hidden
-      className="grid w-[264px] justify-items-center gap-[5px] self-center rounded-2xl bg-(--mc-field) px-4 pt-[18px] pb-3.5 text-center shadow-[0_0_0_1px_var(--mc-line),0_10px_24px_-10px_#00000055]"
-    >
-      {/* macOS shows the icon inside the app, which is Classic's, for a light or a dark Mac. */}
-      <span className="mb-1 grid">
-        <AppIcon colors={forThePage(ICONS.classic)} size={48} />
-      </span>
-      <b className="text-[13px] leading-[1.3]">“MyCal” Would Like Full Access to Your Calendar</b>
-      <small className="text-[11.5px] text-(--mc-text-2)">
-        MyCal shows your events and saves the changes you make.
-      </small>
-      <span className="mt-2 grid w-full gap-1.5 text-[12.5px]">
-        <span className="rounded-lg bg-[color-mix(in_srgb,var(--mc-text)_9%,transparent)] p-1.5">Don’t Allow</span>
-        <span className="rounded-lg bg-[color-mix(in_srgb,var(--mc-text)_9%,transparent)] p-1.5 font-semibold shadow-[0_0_0_2px_var(--mc-accent)]">
-          Allow Full Access
-        </span>
-      </span>
-    </div>
   )
 }
 

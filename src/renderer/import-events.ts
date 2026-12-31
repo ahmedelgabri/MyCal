@@ -1,5 +1,4 @@
 import { startMs } from '../shared/event-time'
-import { isMacSource } from '../shared/sources'
 import type { CalendarEvent, ImportedEvent, ImportedSeries } from '../shared/types'
 import { everyText } from './editing'
 
@@ -24,10 +23,6 @@ export function alreadyOn(events: ImportedEvent[], known: CalendarEvent[], sourc
       .map((event) => event.uid),
   )
 }
-
-/** A calendar on this Mac takes a series only with a rule MyCal's forms know; Google takes the file's own lines. */
-export const canTake = (event: ImportedEvent, sourceId: string): boolean =>
-  !(isMacSource(sourceId) && event.series?.rule === null)
 
 /** "Every week", "Every 2 weeks on Mon, Wed"; "Repeats" for a rule MyCal's forms cannot show. */
 export function repeatText({ rule }: ImportedSeries): string {

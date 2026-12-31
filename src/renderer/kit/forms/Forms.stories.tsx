@@ -17,7 +17,6 @@ import { Question } from './FormDialog'
 import type { Answer } from './FormDialog'
 import { GoogleForm } from './GoogleForm'
 import { ImportForm } from './ImportForm'
-import { MacRemovalNotice } from './MacRemovalNotice'
 import { SettingsForm } from './SettingsForm'
 import { BlockForm, TextPrompt } from './SmallForms'
 
@@ -32,14 +31,12 @@ const LENA = { id: 'google:lena', name: 'lena@studio.example', from: 'Google' }
 /** The same address as on Google: lists keep the two accounts apart. */
 const LENA_ICLOUD = { id: 'icloud:lena', name: 'lena@studio.example', from: 'iCloud' }
 const MO = { id: 'google:mo', name: 'mo@home.example', from: 'Google' }
-const MAC_ICLOUD = { id: 'mac:iCloud', name: 'iCloud', from: 'This Mac' }
-const ON_MY_MAC = { id: 'mac:', name: 'On My Mac', from: 'This Mac' }
 
 const CALENDARS: CalendarChoice[] = [
   { sourceId: 'google:work', title: 'Work', account: LENA, color: '#3b78e7', specialTypes: true },
   { sourceId: 'google:offsites', title: 'Team offsites', account: LENA, color: '#1e8e5a' },
-  { sourceId: 'mac:home', title: 'Home', account: MAC_ICLOUD, color: '#e0523d' },
-  { sourceId: 'mac:family', title: 'Family', account: MAC_ICLOUD, color: '#8a5cd6' },
+  { sourceId: 'icloud:lena/home', title: 'Home', account: LENA_ICLOUD, color: '#e0523d' },
+  { sourceId: 'icloud:lena/family', title: 'Family', account: LENA_ICLOUD, color: '#8a5cd6' },
 ]
 
 const FIELDS = {
@@ -84,7 +81,6 @@ const OFFSITE = [
   imported('b', 'Where we are', 3, 10),
   imported('c', 'Dinner', 3, 19),
   imported('d', 'Workshops', 4, 9),
-  // Its rule is one MyCal's forms cannot show, so a calendar on this Mac cannot take it.
   {
     ...imported('e', 'Morning run', 4, 8),
     series: { lines: ['RRULE:FREQ=DAILY;BYSETPOS=1'], rule: null, skipped: [], moved: 0 },
@@ -96,7 +92,7 @@ const OFFSITE = [
 const ON_HOME: CalendarEvent[] = [
   {
     id: 'dinner',
-    sourceId: 'mac:home',
+    sourceId: 'icloud:lena/home',
     title: 'Dinner',
     start: '2026-12-03T19:00:00+01:00',
     end: '2026-12-03T20:00:00+01:00',
@@ -369,25 +365,14 @@ export const EditEvent: Story = {
   ),
 }
 
-/** A calendar on this Mac has no guests row: macOS does not let an app invite people. */
-export const EventOnThisMac: Story = {
-  render: (): JSX.Element => (
-    <EventForm
-      options={{ title: 'Edit event', fields: FIELDS, calendars: CALENDARS, sourceId: 'mac:home' }}
-      guestSuggestions={[]}
-      close={nothing}
-    />
-  ),
-}
-
 const BLOCK_FIELDS = { ...FIELDS, location: 'Room 4', description: 'Bring the draft' }
 
 /** Where "Design review", on Work, can be blocked: as in the mockup. */
 const BLOCK_ON: CalendarChoice[] = [
   { sourceId: 'google:offsites', title: 'Team offsites', account: LENA, color: '#1e8e5a' },
   { sourceId: 'google:clients', title: 'Clients', account: LENA, color: '#d9822b' },
-  { sourceId: 'mac:home', title: 'Home', account: MAC_ICLOUD, color: '#e0523d' },
-  { sourceId: 'mac:family', title: 'Family', account: MAC_ICLOUD, color: '#8e5bd0' },
+  { sourceId: 'icloud:lena/home', title: 'Home', account: LENA_ICLOUD, color: '#e0523d' },
+  { sourceId: 'icloud:lena/family', title: 'Family', account: LENA_ICLOUD, color: '#8e5bd0' },
 ]
 
 const BLOCK_ON_MANY: CalendarChoice[] = [
@@ -398,10 +383,10 @@ const BLOCK_ON_MANY: CalendarChoice[] = [
   { sourceId: 'google:trips', title: 'Trips', account: MO, color: '#b08a00' },
   { sourceId: 'google:school', title: 'School', account: MO, color: '#5b6ee1' },
   { sourceId: 'icloud:lena/studio', title: 'Studio', account: LENA_ICLOUD, color: '#d14b8f' },
-  { sourceId: 'mac:gym', title: 'Gym', account: MAC_ICLOUD, color: '#34a853' },
-  { sourceId: 'mac:books', title: 'Book club', account: MAC_ICLOUD, color: '#a0522d' },
-  { sourceId: 'mac:local', title: 'Errands', account: ON_MY_MAC, color: '#8e8e93' },
-  { sourceId: 'mac:garden', title: 'Garden', account: ON_MY_MAC, color: '#6b8e23' },
+  { sourceId: 'icloud:lena/gym', title: 'Gym', account: LENA_ICLOUD, color: '#34a853' },
+  { sourceId: 'icloud:lena/books', title: 'Book club', account: LENA_ICLOUD, color: '#a0522d' },
+  { sourceId: 'icloud:lena/local', title: 'Errands', account: LENA_ICLOUD, color: '#8e8e93' },
+  { sourceId: 'icloud:lena/garden', title: 'Garden', account: LENA_ICLOUD, color: '#6b8e23' },
 ]
 
 const modes = (entries: [string, BlockMode][]): ReadonlyMap<string, BlockMode> => new Map(entries)
@@ -420,11 +405,11 @@ export const BlockOnTwo: Story = {
       fields={BLOCK_FIELDS}
       use24Hour
       calendars={BLOCK_ON}
-      blocked={modes([['mac:family', 'busy']])}
+      blocked={modes([['icloud:lena/family', 'busy']])}
       picked={modes([
         ['google:offsites', 'details'],
-        ['mac:home', 'busy'],
-        ['mac:family', 'busy'],
+        ['icloud:lena/home', 'busy'],
+        ['icloud:lena/family', 'busy'],
       ])}
       close={nothing}
     />
@@ -438,7 +423,7 @@ export const BlockedAlready: Story = {
       fields={BLOCK_FIELDS}
       use24Hour
       calendars={BLOCK_ON}
-      blocked={modes([['mac:family', 'busy']])}
+      blocked={modes([['icloud:lena/family', 'busy']])}
       close={nothing}
     />
   ),
@@ -451,7 +436,7 @@ export const BlockRemoved: Story = {
       fields={BLOCK_FIELDS}
       use24Hour
       calendars={BLOCK_ON}
-      blocked={modes([['mac:family', 'busy']])}
+      blocked={modes([['icloud:lena/family', 'busy']])}
       picked={modes([])}
       close={nothing}
     />
@@ -466,11 +451,11 @@ export const BlockChanges: Story = {
       use24Hour
       calendars={BLOCK_ON}
       blocked={modes([
-        ['mac:family', 'busy'],
+        ['icloud:lena/family', 'busy'],
         ['google:clients', 'busy'],
       ])}
       picked={modes([
-        ['mac:family', 'details'],
+        ['icloud:lena/family', 'details'],
         ['google:offsites', 'busy'],
       ])}
       close={nothing}
@@ -485,7 +470,7 @@ export const BlockOnMany: Story = {
       fields={BLOCK_FIELDS}
       use24Hour
       calendars={BLOCK_ON_MANY}
-      blocked={modes([['mac:gym', 'details']])}
+      blocked={modes([['icloud:lena/gym', 'details']])}
       close={nothing}
     />
   ),
@@ -513,13 +498,13 @@ export const ZoneName: Story = {
   ),
 }
 
-/** Six events: one is there already, and one repeats in a way a calendar on this Mac cannot take. */
+/** Six events, one already on the calendar. */
 export const ImportManyEvents: Story = {
   render: (): JSX.Element => (
     <ImportForm
       file={{ name: 'team-offsite.ics', events: OFFSITE }}
       calendars={CALENDARS}
-      sourceId="mac:home"
+      sourceId="icloud:lena/home"
       known={ON_HOME}
       use24Hour
       close={nothing}
@@ -538,11 +523,6 @@ export const ImportOneEvent: Story = {
       close={nothing}
     />
   ),
-}
-
-/** Once a day at start, and from the account flow, for a user who shows calendars from this Mac. */
-export const MacCalendarsGoingAway: Story = {
-  render: (): JSX.Element => <MacRemovalNotice onAnswer={nothing} />,
 }
 
 /** A question as the app asks it, with Cancel before the answers. */

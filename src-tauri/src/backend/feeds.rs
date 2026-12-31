@@ -484,27 +484,21 @@ impl Backend {
         let mut count = 0;
         let mut failed = vec![];
         for event in events {
-            let result=async{
-                if source.starts_with("mac:"){
-                    let mut data=event.clone();
-                    let series=&event["series"];
-                    let fields=data.as_object_mut().context("Invalid event")?;
-                    fields.retain(|k,_|matches!(k.as_str(),"title"|"start"|"end"|"allDay"|"busy"|"location"|"description"));
-                    if series.is_object(){
-                        ensure!(series["rule"].is_object(),"It repeats in a way that MyCal cannot write to a calendar on this Mac.");
-                        data["repeat"]=series["rule"].clone();
-                    }
-                    let created=self.mac.create(source,data).await?;
-                    for skipped in items(&series["skipped"]){
-                        self.mac.delete(text(&created,"id"),skipped.as_str().context("Invalid exception")?,"this").await?;
-                    }
-                }else{
-                    if source.starts_with("icloud:"){return self.import_cloud(source,event,!again.contains(&event["uid"])).await}
-                    let result = self.google.calendar(source)?.import(event,!again.contains(&event["uid"])).await;
-                    self.after_write(source, result)?;
+            let result = async {
+                if source.starts_with("icloud:") {
+                    return self
+                        .import_cloud(source, event, !again.contains(&event["uid"]))
+                        .await;
                 }
-                Ok::<_,anyhow::Error>(())
-            }.await;
+                let result = self
+                    .google
+                    .calendar(source)?
+                    .import(event, !again.contains(&event["uid"]))
+                    .await;
+                self.after_write(source, result)?;
+                Ok::<_, anyhow::Error>(())
+            }
+            .await;
             match result {
                 Ok(()) => count += 1,
                 Err(e) => failed.push(json!({"title":event["title"],"message":e.to_string()})),

@@ -321,9 +321,9 @@ impl Backend {
                 .as_object_mut()
                 .context("Invalid delete")?
                 .remove("uid");
-            return self.follow_links(&change, None).await;
+            return self.follow_links(&change).await;
         }
-        self.follow_links(row.target(), None).await
+        self.follow_links(row.target()).await
     }
 
     pub(super) async fn import_cloud(&self, source: &str, event: &Value, keep: bool) -> Result<()> {

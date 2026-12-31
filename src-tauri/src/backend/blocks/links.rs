@@ -1,5 +1,4 @@
-//! EventKit has no private block tags. Serialize edits to its links separately
-//! from the remote write queue. Take link_edits before any account permit.
+//! Links for feeds and the migration to tagged blocks. Take link_edits before any account permit.
 use super::*;
 
 fn link_name(target: &Key) -> String {
@@ -116,120 +115,20 @@ impl Backend {
         Ok(())
     }
 
-    async fn change_linked_block(
-        &self,
-        target: &Key,
-        mode: &str,
-        change: &Value,
-    ) -> Result<Option<String>> {
-        let deleting = change.get("fields").is_none();
-        if target.source_id.starts_with("mac:") {
-            if deleting {
-                self.mac
-                    .delete(&target.id, text(change, "start"), "this")
-                    .await?;
-                return Ok(None);
-            }
-            let updated = self
-                .mac
-                .update(&json!({
-                    "id":target.id, "scope":"this",
-                    "previous":fields(&change["previous"], mode),
-                    "fields":fields(&change["fields"], mode)
-                }))
-                .await?;
-            return Ok(Some(
-                updated["id"]
-                    .as_str()
-                    .context("Missing occurrence")?
-                    .to_owned(),
-            ));
-        }
-        self.ensure_not_deleting(target)?;
-        let block = self.block_fact(target).await?;
-        if deleting && gone(&block) {
-            return Ok(None);
-        }
-        ensure!(
-            ordinary(&block) && untagged(target, &block),
-            "The linked event changed."
-        );
-        let revision = text(&block, "revision");
-        if deleting {
-            self.delete_direct(target, revision).await?;
-            return Ok(None);
-        }
-        self.write_block(
-            target,
-            Some(revision),
-            "",
-            &fields(&change["fields"], mode),
-            None,
-        )
-        .await?;
-        Ok(Some(target.id.clone()))
-    }
-
-    pub(in crate::backend) async fn follow_links(
-        &self,
-        change: &Value,
-        moved: Option<&str>,
-    ) -> Result<Value> {
+    pub(in crate::backend) async fn follow_links(&self, change: &Value) -> Result<Value> {
         let source = Key::from(change)?;
-        if source.remote() {
-            self.trigger_blocks(change)?;
-            if change.get("fields").is_none() {
-                self.original_deleted(&source, change).await?;
+        self.trigger_blocks(change)?;
+        if change.get("fields").is_none() {
+            self.original_deleted(&source, change).await?;
+            let _guard = self.link_edits.lock().await;
+            let mut links = self.links()?;
+            let count = links.len();
+            links.retain(|link| Key::from(&link["target"]).ok().as_ref() != Some(&source));
+            if links.len() != count {
+                self.profile.save("blocks.json", &links)?;
             }
         }
-        let _guard = self.link_edits.lock().await;
-        let mut warnings = Vec::new();
-        let mut links = self.links()?;
-        let mut changed = false;
-        for link in &mut links {
-            let target = Key::from(&link["target"])?;
-            if target == source && change.get("fields").is_none() {
-                *link = Value::Null;
-                changed = true;
-                continue;
-            }
-            if Key::from(&link["source"])? != source || (source.remote() && target.remote()) {
-                continue;
-            }
-            if let Some(id) = moved {
-                link["source"]["id"] = json!(id);
-                changed = true;
-            }
-            match self
-                .change_linked_block(&target, text(link, "mode"), change)
-                .await
-            {
-                Ok(Some(id)) if id != target.id => {
-                    link["target"]["id"] = json!(id);
-                    changed = true;
-                }
-                Ok(None) => {
-                    *link = Value::Null;
-                    changed = true;
-                }
-                Ok(_) => (),
-                Err(error) => {
-                    let action = if change.get("fields").is_none() {
-                        "be deleted"
-                    } else {
-                        "follow"
-                    };
-                    warnings.push(format!(
-                        "A block on another calendar could not {action}: {error}"
-                    ));
-                }
-            }
-        }
-        if changed {
-            links.retain(|link| !link.is_null());
-            self.profile.save("blocks.json", &links)?;
-        }
-        Ok(json!(warnings))
+        Ok(json!([]))
     }
 
     pub(in crate::backend) async fn move_links(&self, from: &Key, to: &Key) -> Result<()> {

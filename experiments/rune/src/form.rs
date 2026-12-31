@@ -379,7 +379,7 @@ impl State {
             self.edit_with(event, &Repeats::Never);
             return;
         }
-        let args = [json!(event.key()), event.start.as_str().into()];
+        let args = [json!(event.key())];
         self.ask("repeatOf", args, move |s, rule, _| {
             // A rule that cannot be read stays as it is.
             let repeats = rule.map_or(Repeats::Other, |rule| Repeats::read(&rule));

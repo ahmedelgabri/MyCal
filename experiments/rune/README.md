@@ -89,12 +89,6 @@ Then run `MYCAL_ELECTRON_REFERENCE=$PWD pnpm measure:start` in the root of the r
 
 ## What is different from MyCal
 
-Left out:
-
-- Calendars on this Mac, which MyCal loses in January 2027 (#233).
-
-Not the same:
-
 - Dates in other languages than English come from macOS, and MyCal's from Chromium. About one in six differs a little, such as a point after a short month.
 - Settings names the command `mycal-alpha`.
 - A blurred window behind a dialog differs by 1 to 9 of 255 color levels.

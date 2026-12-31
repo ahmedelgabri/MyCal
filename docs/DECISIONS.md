@@ -4,9 +4,17 @@ Choices that shape MyCal, with the reasons. The entries are grouped by topic, ne
 
 ## What MyCal is
 
+### 2026-12-31: Remove Calendars on this Mac (#233)
+
+**Decision.** MyCal and MyCal Next no longer read or edit calendars through EventKit. Add Google or iCloud directly, or subscribe to a read-only link. The Swift helper still suggests guests from Contacts.
+
+**Why.** The Mac integration could show a second copy of a connected calendar and could not answer invitations. The notice shipped on 26 November 2026.
+
+**What we accepted.** Local and Exchange calendars are no longer available through macOS. MyCal does not move or delete their events. A block linked to a removed calendar stays on its destination calendar as an ordinary event.
+
 ### 2026-12-27: MyCal Alpha, to try an app without a web view
 
-**Decision.** The [Rune build](../experiments/rune/README.md) is released as MyCal Alpha, a third app for testers, in the same way as MyCal Next. It has the backend of MyCal Next and a window of its own, with the look and the features of MyCal except "Calendars on this Mac", which MyCal loses too.
+**Decision.** The [Rune build](../experiments/rune/README.md) is released as MyCal Alpha, a third app for testers, in the same way as MyCal Next. It has the backend of MyCal Next and a window of its own, with the look and the features of MyCal except the former "Calendars on this Mac" option.
 
 **Why.** On one Mac it starts faster and needs less memory and energy than the other two. Only use on other Macs and with other accounts shows whether it is as reliable.
 

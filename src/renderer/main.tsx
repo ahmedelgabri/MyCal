@@ -18,19 +18,11 @@ import { calendar, type RequestFailed } from './calendar-api'
 import type { CalendarHandle, CalendarView, ViewName } from './calendar-view'
 import { createContextMenus } from './context-menus'
 import { addDays, clearDateFormats, startOfDay } from './dates'
-import {
-  askAboutBlocks,
-  openColorPicker,
-  promptText,
-  openImportDialog,
-  openICloudSetup,
-  openMacRemovalNotice,
-} from './Dialogs'
+import { askAboutBlocks, openColorPicker, promptText, openImportDialog, openICloudSetup } from './Dialogs'
 import { listen, nextFrame, promised, reported, run } from './dom-effects'
 import { canDelete, isChangedBlock, localDate, slotStart } from './editing'
 import { createEventActions } from './event-actions'
 import { createEventPopover, type PopoverAction } from './EventPopover'
-import type { MoveTo } from './kit/forms/MacRemovalNotice'
 import { CHECKING } from './kit/UpdateNotice'
 import { createMiniMonthState } from './MiniMonth'
 import { createPendingDelete } from './pending-delete'
@@ -38,7 +30,7 @@ import { keptAtom, registry } from './registry'
 import { createSettingsStore, localZone, zoomedSlotHeight, type Settings } from './settings'
 import { displayKey, menuShortcuts, resolveShortcuts } from './shortcut-keys'
 import type { ShortcutDeps } from './shortcuts'
-import { accountsAnswer, createSources, feedsAnswer, hasGoogle, macCalendarsAnswer } from './sources'
+import { accountsAnswer, createSources, feedsAnswer, hasGoogle } from './sources'
 import { readSetting, writeSetting } from './storage'
 import type { ShownDates } from './TopBar'
 import { checkForUpdate, readyUpdate } from './UpdateBanner'
@@ -54,8 +46,6 @@ function byId<T extends HTMLElement>(id: string, type: new () => T): T {
 
 const VIEW_KEY = 'view'
 const WELCOME_SEEN_KEY = 'welcome-seen'
-/** The day the notice about calendars on this Mac last showed. */
-const MAC_NOTICE_KEY = 'mac-notice-shown'
 const VIEWS = new Set<string>(['timeGridDay', 'timeGridDays', 'timeGridWeek', 'dayGridMonth', 'multiMonthYear'])
 
 const sources = createSources()
@@ -332,14 +322,11 @@ calendar.onSyncStatus((status) => {
 })
 /**
  * Reads a list of calendars again, then draws what changed. A calendar's color or name can change with
- * no event changing, and the colors arrive after the first render. Only what changed is drawn: macOS
- * reports many changes while an account syncs, and drawing everything each time makes the grid jump.
+ * no event changing, and the colors arrive after the first render.
  */
 const reloadAfter = (load: Effect.Effect<void, RequestFailed>): Effect.Effect<void, RequestFailed> =>
   load.pipe(Effect.andThen(Effect.sync(() => view.reload())))
 const refreshAccounts = reloadAfter(sources.loadAccounts)
-/** @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them. */
-const loadMacCalendars = reloadAfter(sources.loadMacCalendars)
 const loadFeeds = reloadAfter(sources.loadFeeds)
 
 /** Asks the accounts again; stored events stay on screen until they answer. */
@@ -347,14 +334,14 @@ function syncNow(): void {
   run(refreshAccounts)
 }
 /** The lists of calendars, from every place they come from. */
-const loadCalendars = Effect.all([loadMacCalendars, refreshAccounts, loadFeeds], {
+const loadCalendars = Effect.all([refreshAccounts, loadFeeds], {
   concurrency: 'unbounded',
   discard: true,
 })
 // Shorter than this, the turning icon would not be seen.
 const REFRESH_SHOWN_MS = 600
 const refreshing = keptAtom(false)
-/** The user asks for everything again: the accounts, the links and the calendars on this Mac. */
+/** Refresh both accounts and feeds. */
 const refreshAll = Effect.sync(() => registry.set(refreshing, true)).pipe(
   Effect.andThen(
     Effect.all(
@@ -533,12 +520,6 @@ flushSync(() => {
           onImport: (sourceId) => {
             run(chooseAndImport(sourceId))
           },
-          onRequestMacAccess: () => {
-            run(requestMacAccess)
-          },
-          onOpenMacSettings: () => {
-            run(calendar.openMacPrivacySettings())
-          },
         }}
         topBar={{
           dates: shownDates,
@@ -585,9 +566,6 @@ calendar.onHeldBlocks((held) => {
 })
 calendar.onFeedsChanged(() => {
   run(loadFeeds)
-})
-calendar.onMacCalendarsChanged(() => {
-  run(loadMacCalendars)
 })
 
 /** Shows an event: its day and hour, with its details next to it. */
@@ -651,7 +629,6 @@ const sendCalendarList = (): void => {
   )
 }
 registry.subscribe(accountsAnswer, sendCalendarList)
-registry.subscribe(macCalendarsAnswer, sendCalendarList)
 registry.subscribe(feedsAnswer, sendCalendarList)
 registry.subscribe(sources.order, sendCalendarList)
 
@@ -809,18 +786,6 @@ const askAboutHeldBlocks = (held: AskedBlocks): Effect.Effect<void> =>
     }),
   )
 
-/** @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them. */
-const requestMacAccess: Effect.Effect<void> = settle(
-  calendar.requestMacAccess().pipe(
-    Effect.flatMap((calendars) =>
-      Effect.sync(() => {
-        sources.setMacCalendars(calendars)
-        view.reload()
-      }),
-    ),
-  ),
-)
-
 /** A calendar from a link has no name of its own that MyCal could change, so the name is kept here. */
 const renameFeed = (sourceId: string): Effect.Effect<void> =>
   settle(
@@ -837,7 +802,7 @@ const renameFeed = (sourceId: string): Effect.Effect<void> =>
 /** The list a calendar is in, read again after a change to it. */
 function listOf(sourceId: string): Effect.Effect<void, RequestFailed> {
   if (isFeedSource(sourceId)) return loadFeeds
-  return sourceId.startsWith('mac:') ? loadMacCalendars : refreshAccounts
+  return refreshAccounts
 }
 
 const changeColor = (sourceId: string, anchor: DOMRect): Effect.Effect<void> =>
@@ -875,7 +840,7 @@ const checkSunPlace = calendar.macPlace(false).pipe(
 )
 
 /** Adds calendars step by step: for a new user as the first run, later from "Add an account". */
-const accountFlow = (firstRun: boolean, start?: MoveTo): Effect.Effect<void> =>
+const accountFlow = (firstRun: boolean, start?: 'google'): Effect.Effect<void> =>
   Effect.tryPromise(async () => import('./AccountFlow')).pipe(
     Effect.orDie,
     Effect.flatMap(({ openAccountFlow }) =>
@@ -885,9 +850,6 @@ const accountFlow = (firstRun: boolean, start?: MoveTo): Effect.Effect<void> =>
           sources,
           refreshAccounts,
           loadFeeds,
-          redraw: () => {
-            view.reload()
-          },
         },
         firstRun,
         start,
@@ -895,37 +857,18 @@ const accountFlow = (firstRun: boolean, start?: MoveTo): Effect.Effect<void> =>
     ),
   )
 
-/**
- * A user who shows calendars on this Mac hears once a day, at the start, that they go away.
- *
- * @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them.
- */
-const noticeMacRemoval = Effect.gen(function* () {
-  const today = new Date().toLocaleDateString('sv')
-  if ((registry.get(macCalendarsAnswer)?.calendars.length ?? 0) === 0 || readSetting(MAC_NOTICE_KEY) === today) return
-  writeSetting(MAC_NOTICE_KEY, today)
-  const to = yield* openMacRemovalNotice()
-  if (to) yield* accountFlow(false, to)
-})
-
-// At cold start, accounts already load their stored events through the initial `events` IPC; wait for all
-// three calendar lists together, and reload once at most instead of 3 times in parallel.
+// Load both lists together so the initial events need at most one reload.
 const initialLoadCalendars = Effect.all(
-  [
-    sources.loadMacCalendars,
-    sources.seedAccounts.pipe(Effect.ignore, Effect.andThen(sources.loadAccounts)),
-    sources.loadFeeds,
-  ],
+  [sources.seedAccounts.pipe(Effect.ignore, Effect.andThen(sources.loadAccounts)), sources.loadFeeds],
   { concurrency: 'unbounded', discard: true },
 ).pipe(
   Effect.andThen(
     Effect.sync(() => {
-      const hasMac = (registry.get(macCalendarsAnswer)?.calendars.length ?? 0) > 0
       const hasFeeds = (registry.get(feedsAnswer)?.length ?? 0) > 0
       const loadedIds = (registry.get(accountsAnswer)?.accounts ?? []).flatMap((a) => a.calendars.map((c) => c.id))
       const cached = sources.cachedAccountCalendarIds
       const accountsUnchanged = loadedIds.length === cached.size && loadedIds.every((id) => cached.has(id))
-      if (hasMac || hasFeeds || !accountsUnchanged) view.reload()
+      if (hasFeeds || !accountsUnchanged) view.reload()
     }),
   ),
 )
@@ -944,18 +887,16 @@ run(
     yield* settle(showAskedEvent)
     yield* checkSunPlace
     // The first start welcomes a new user, once. Kept before the answer: closing MyCal with the welcome open
-    // is also a "not now". Someone who has calendars here already, or answered macOS before, is not new.
+    // is also a "not now". Someone who has calendars here already is not new.
     if (readSetting(WELCOME_SEEN_KEY) === null) {
       writeSetting(WELCOME_SEEN_KEY, 'yes')
-      const macAccess = registry.get(macCalendarsAnswer)?.access
-      if (sources.calendars().length === 0 && macAccess === 'notDetermined') {
+      if (sources.calendars().length === 0) {
         yield* Effect.all([accountFlow(true), settle(calendar.requestMacContacts())], {
           concurrency: 'unbounded',
           discard: true,
         })
       }
     }
-    yield* noticeMacRemoval
     yield* askAboutHeldBlocks(yield* calendar.heldBlocks())
   }),
 )

@@ -28,7 +28,7 @@
     {
       devShells = forAllSystems (pkgs: {
         # NoCC: the default stdenv on macOS injects its own Apple SDK and xcrun,
-        # which would make Xcode's swiftc build the EventKit helper against them.
+        # which would make Xcode's swiftc build the Contacts helper against them.
         default = pkgs.mkShellNoCC {
           packages = [
             pkgs.nodejs_24

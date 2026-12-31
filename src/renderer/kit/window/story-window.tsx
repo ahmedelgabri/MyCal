@@ -339,12 +339,9 @@ function OpenDetails({
   // At the event's right, or at its left where the window ends first, as a popover does.
   const fits = box.right + DETAILS_GAP_PX + DETAILS_WIDTH_PX <= width
   const place = fits ? { left: box.right + DETAILS_GAP_PX } : { right: width - box.left + DETAILS_GAP_PX }
-  const calendars = [
-    ...listed.accounts.flatMap((account) =>
-      account.calendars.map((calendar) => ({ id: calendar.id, calendar: calendar.title, account: account.email })),
-    ),
-    ...listed.mac.map((calendar) => ({ id: calendar.id, calendar: calendar.title, account: calendar.account })),
-  ]
+  const calendars = listed.accounts.flatMap((account) =>
+    account.calendars.map((calendar) => ({ id: calendar.id, calendar: calendar.title, account: account.email })),
+  )
   return (
     <Still className="absolute z-30" style={{ ...place, top: box.top }}>
       <EventDetails
@@ -500,7 +497,6 @@ export function StoryWindow({
                 {...listProps}
                 groups={sidebarGroups(listed, order)}
                 errors={[]}
-                mac={{ access: 'granted', calendars: listed.mac }}
                 isVisible={isVisible}
                 colorOf={colorOf}
                 onToggle={(id) => {
@@ -548,7 +544,8 @@ export function StoryWindow({
         <BlockForm
           fields={fieldsOf(blocking)}
           use24Hour={settings.use24Hour}
-          calendars={[...listed.accounts.flatMap((account) => account.calendars), ...listed.mac]
+          calendars={listed.accounts
+            .flatMap((account) => account.calendars)
             .filter((c) => c.writable && c.id !== blocking.sourceId)
             .map((c) => ({ sourceId: c.id, title: c.title, color: colorOf(c.id) }))}
           blocked={new Map()}

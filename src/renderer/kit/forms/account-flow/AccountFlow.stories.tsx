@@ -15,8 +15,6 @@ import {
   ICloudStep,
   LinkStep,
   LookStep,
-  MacAskStep,
-  MacRefusedStep,
   PickStep,
   StartStep,
   TipsStep,
@@ -63,40 +61,6 @@ export const StartForOneMoreAccount: Story = {
   ),
 }
 
-export const MacPermission: Story = { render: (): JSX.Element => <MacAskStep frame={useFrame(2, 5)} onAsk={nothing} /> }
-
-export const MacPermissionFailed: Story = {
-  render: (): JSX.Element => (
-    <MacAskStep frame={{ ...useFrame(2, 5), error: 'EventKit did not answer.' }} onAsk={nothing} />
-  ),
-}
-/** When it goes wrong: macOS said no. */
-export const MacRefused: Story = {
-  render: (): JSX.Element => (
-    <MacRefusedStep frame={useFrame(2, 5)} onOpenSettings={nothing} onCheck={nothing} onOtherWay={nothing} />
-  ),
-}
-
-const MAC: PickGroup[] = [
-  {
-    name: 'iCloud',
-    detail: '3 calendars',
-    calendars: [
-      { id: 'home', name: 'Home', color: '#e0523d' },
-      { id: 'family', name: 'Family', color: '#8a5cd6' },
-      { id: 'birthdays', name: 'Birthdays', color: '#7b8494' },
-    ],
-  },
-  {
-    name: 'lena@studio.example',
-    detail: '2 calendars',
-    calendars: [
-      { id: 'work', name: 'Work', color: '#3b78e7' },
-      { id: 'offsites', name: 'Team offsites', color: '#1e8e5a' },
-    ],
-  },
-]
-
 function Pick({ groups, sub, step, of }: { groups: PickGroup[]; sub: string; step: number; of: number }): JSX.Element {
   const [shown, setShown] = useState(
     () => new Set(groups.flatMap((group) => group.calendars.map(({ id }) => id)).filter((id) => id !== 'birthdays')),
@@ -115,11 +79,6 @@ function Pick({ groups, sub, step, of }: { groups: PickGroup[]; sub: string; ste
       onShow={nothing}
     />
   )
-}
-
-/** The checks work. */
-export const MacCalendars: Story = {
-  render: (): JSX.Element => <Pick groups={MAC} sub="On this Mac, in 2 accounts." step={3} of={5} />,
 }
 
 const ICLOUD = { id: 'icloud:fixture', email: 'lena@example.test', provider: 'icloud' } as const

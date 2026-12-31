@@ -1,6 +1,6 @@
 import { Effect } from 'effect'
 
-import { canMoveBetween, isICloudSource, isMacSource } from '../shared/sources'
+import { canMoveBetween, isICloudSource } from '../shared/sources'
 import type {
   CalendarChoice,
   CalendarEvent,
@@ -77,7 +77,7 @@ const hasGuests = (fields?: EventFields): boolean => (fields?.guests?.length ?? 
 
 /**
  * The fields with the user's answer to "email the guests?", asked when the event has guests before or
- * after the change. macOS sends its own invitations for the calendars on this Mac.
+ * after the change.
  */
 const withGuestEmail = (
   sourceId: string,
@@ -85,11 +85,11 @@ const withGuestEmail = (
   previous?: EventFields,
   meeting = false,
 ): Effect.Effect<EventFields, Cancelled> =>
-  isMacSource(sourceId) || !(meeting || hasGuests(fields) || hasGuests(previous))
-    ? Effect.succeed(fields)
-    : answer(askEmailGuests(previous ? 'change' : 'invite', isICloudSource(sourceId))).pipe(
+  meeting || hasGuests(fields) || hasGuests(previous)
+    ? answer(askEmailGuests(previous ? 'change' : 'invite', isICloudSource(sourceId))).pipe(
         Effect.map((send) => (isICloudSource(sourceId) || !send ? { ...fields, notifyGuests: send } : fields)),
       )
+    : Effect.succeed(fields)
 
 const update = (event: CalendarEvent, fields: EventFields, scope: EditScope): Effect.Effect<string[], RequestFailed> =>
   calendar.updateEvent({
@@ -118,11 +118,14 @@ const changeBlock = (event: CalendarEvent, change: BlockChange, calendars: Calen
     if (to !== null)
       yield* calendar.blockEvent({ sourceId: event.sourceId, id: event.id }, fieldsOf(event), change.sourceId, to)
     if (old) {
-      yield* calendar.removeBlock({ sourceId: old.sourceId, id: old.id }, event.start, {
-        sourceId: event.sourceId,
-        id: event.id,
-        ...(event.uid === undefined ? {} : { uid: event.uid }),
-      })
+      yield* calendar.removeBlock(
+        { sourceId: old.sourceId, id: old.id },
+        {
+          sourceId: event.sourceId,
+          id: event.id,
+          ...(event.uid === undefined ? {} : { uid: event.uid }),
+        },
+      )
     }
     return []
   }).pipe(
@@ -183,7 +186,7 @@ export function createEventActions(deps: Deps): EventActions {
           // The rule lives on the series, not on the occurrence MyCal holds. Unread, it is left as it is.
           const repeat: CurrentRepeat = event.recurring
             ? yield* calendar
-                .repeatOf({ sourceId: event.sourceId, id: event.id }, event.start)
+                .repeatOf({ sourceId: event.sourceId, id: event.id })
                 .pipe(Effect.orElseSucceed((): CurrentRepeat => 'other'))
             : null
           const result = yield* answer(
@@ -203,12 +206,7 @@ export function createEventActions(deps: Deps): EventActions {
           // A new rule is a change to the whole series, so there is nothing to ask.
           const scope = change.series ? 'all' : yield* scopeFor(event, 'change')
           const asked = yield* withGuestEmail(event.sourceId, change.fields, fieldsOf(event), event.scheduling)
-          // After the update the event starts at the new time; EventKit finds the occurrence by it.
-          const moved = calendar.moveEvent(
-            { sourceId: event.sourceId, id: event.id },
-            result.fields.start,
-            result.sourceId,
-          )
+          const moved = calendar.moveEvent({ sourceId: event.sourceId, id: event.id }, result.sourceId)
           yield* send(
             update(event, asked, scope).pipe(
               Effect.tap(() => (result.sourceId === event.sourceId ? Effect.void : moved)),
@@ -224,9 +222,8 @@ export function createEventActions(deps: Deps): EventActions {
           const scope = yield* deleteScope(event)
           // Only the organizer emails the guests; deleting an invitation takes it off the user's calendar only.
           const tell =
-            !isMacSource(event.sourceId) &&
-            (event.scheduling === true ||
-              ((event.editable || event.blockOrganizer === true) && hasGuests(fieldsOf(event))))
+            event.scheduling === true ||
+            ((event.editable || event.blockOrganizer === true) && hasGuests(fieldsOf(event)))
               ? yield* answer(askEmailGuests('delete', isICloudSource(event.sourceId)))
               : false
           deps.deleteLater({
@@ -248,11 +245,7 @@ export function createEventActions(deps: Deps): EventActions {
         closePopover.pipe(
           Effect.andThen(
             send(
-              calendar.moveEvent(
-                { sourceId: event.sourceId, id: event.id, revision: event.revision },
-                event.start,
-                targetSourceId,
-              ),
+              calendar.moveEvent({ sourceId: event.sourceId, id: event.id, revision: event.revision }, targetSourceId),
             ),
           ),
         ),
@@ -316,7 +309,6 @@ export function createEventActions(deps: Deps): EventActions {
             send(
               calendar.removeBlock(
                 { sourceId: event.sourceId, id: event.id },
-                event.start,
                 event.blockOf && {
                   ...event.blockOf,
                   ...(event.tag?.['uidh'] === undefined ? {} : { uidh: event.tag['uidh'] }),

@@ -182,29 +182,24 @@ impl Backend {
         } else {
             uid.replace('-', "")
         };
-        let mut key = Key {
+        let key = Key {
             source_id: target.into(),
             id,
         };
-        if key.remote() {
-            let (account, _) = target.split_once('/').context("Invalid calendar")?;
-            if !source.source_id.starts_with(&format!("{account}/")) {
-                self.before_direct_write(target).await?;
-            }
-            ensure!(
-                self.source(target)?.is_some_and(|c| c["writable"] == true),
-                "This calendar is read-only."
-            );
+        ensure!(key.remote(), "This calendar is read-only.");
+        let (account, _) = target.split_once('/').context("Invalid calendar")?;
+        if !source.source_id.starts_with(&format!("{account}/")) {
+            self.before_direct_write(target).await?;
         }
+        ensure!(
+            self.source(target)?.is_some_and(|c| c["writable"] == true),
+            "This calendar is read-only."
+        );
         let _blocks = self.block_pass.lock().await;
-        if !source.remote() || !key.remote() {
+        if !source.remote() {
             let _links = self.link_edits.lock().await;
             let data = fields(original, mode);
-            if target.starts_with("mac:") {
-                key.id = text(&self.mac.create(target, data).await?, "id").into();
-            } else {
-                self.write_block(&key, None, &uid, &data, None).await?;
-            }
+            self.write_block(&key, None, &uid, &data, None).await?;
             let mut links = self.links()?;
             links.push(json!({"source":source,"target":key,"mode":mode}));
             self.profile.save("blocks.json", &links)?;
@@ -237,77 +232,61 @@ impl Backend {
         Ok(())
     }
 
-    pub(in crate::backend) async fn remove_block(
-        &self,
-        key: Key,
-        start: &str,
-        origin: &Value,
-    ) -> Result<()> {
+    pub(in crate::backend) async fn remove_block(&self, key: Key, origin: &Value) -> Result<()> {
         let _guard = self.sync.lock().await;
-        if key.remote() {
-            self.before_direct_write(&key.source_id).await?;
-        }
+        ensure!(key.remote(), "This calendar is read-only.");
+        self.before_direct_write(&key.source_id).await?;
         let _blocks = self.block_pass.lock().await;
-        if key.remote() {
-            self.ensure_not_deleting(&key)?;
-        }
+        self.ensure_not_deleting(&key)?;
         let _links = self.link_edits.lock().await;
         let mut links = self.links()?;
         let linked = links
             .iter()
             .any(|l| Key::from(&l["target"]).ok().as_ref() == Some(&key));
-        if key.source_id.starts_with("mac:") {
+        let before = self.asked_blocks(None)?;
+        let fact = self.block_fact(&key).await?;
+        if gone(&fact) {
+            self.removed(&key)?;
+        } else {
             ensure!(
-                linked,
+                ordinary(&fact),
                 "This event is no longer that block. Delete it as an event if you mean to."
             );
-            self.mac.delete(&key.id, start, "this").await?;
-        } else {
-            let before = self.asked_blocks(None)?;
-            let fact = self.block_fact(&key).await?;
-            if gone(&fact) {
-                self.removed(&key)?;
+            if let Some(tag) = Tag::read(&key, &fact) {
+                if linked {
+                    ensure!(
+                        links.iter().any(|link| {
+                            let source = &link["source"];
+                            link["target"] == json!(key)
+                                && tag.cal == hash("cal", text(source, "sourceId"))
+                                && source["id"] == tag.id
+                                && link["mode"] == tag.mode
+                        }),
+                        "This block belongs to another event now. Nothing was deleted."
+                    );
+                }
+                if !origin.is_null() {
+                    let original = Key::from(origin)?;
+                    let expected = origin["uid"]
+                        .as_str()
+                        .map(|s| hash("uid", s))
+                        .unwrap_or_else(|| text(origin, "uidh").into());
+                    ensure!(
+                        tag.cal == hash("cal", &original.source_id)
+                            && tag.id == original.id
+                            && (expected.is_empty() || tag.uidh == expected),
+                        "This block belongs to another event now. Nothing was deleted."
+                    );
+                }
             } else {
                 ensure!(
-                    ordinary(&fact),
+                    linked && links::untagged(&key, &fact),
                     "This event is no longer that block. Delete it as an event if you mean to."
-                );
-                if let Some(tag) = Tag::read(&key, &fact) {
-                    if linked {
-                        ensure!(
-                            links.iter().any(|link| {
-                                let source = &link["source"];
-                                link["target"] == json!(key)
-                                    && tag.cal == hash("cal", text(source, "sourceId"))
-                                    && source["id"] == tag.id
-                                    && link["mode"] == tag.mode
-                            }),
-                            "This block belongs to another event now. Nothing was deleted."
-                        );
-                    }
-                    if !origin.is_null() {
-                        let original = Key::from(origin)?;
-                        let expected = origin["uid"]
-                            .as_str()
-                            .map(|s| hash("uid", s))
-                            .unwrap_or_else(|| text(origin, "uidh").into());
-                        ensure!(
-                            tag.cal == hash("cal", &original.source_id)
-                                && tag.id == original.id
-                                && (expected.is_empty() || tag.uidh == expected),
-                            "This block belongs to another event now. Nothing was deleted."
-                        );
-                    }
-                } else {
-                    ensure!(
-                        linked && links::untagged(&key, &fact),
-                        "This event is no longer that block. Delete it as an event if you mean to."
-                    )
-                }
-                self.delete_direct(&key, text(&fact, "revision")).await?;
+                )
             }
-            self.finish_pass(&before)?;
+            self.delete_direct(&key, text(&fact, "revision")).await?;
         }
+        self.finish_pass(&before)?;
         if linked {
             links.retain(|l| {
                 ["source", "target"]

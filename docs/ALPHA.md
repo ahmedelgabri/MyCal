@@ -23,7 +23,7 @@ MyCal Alpha copies the events, accounts and settings of MyCal. It changes nothin
 
 No MyCal on this Mac? Then MyCal Alpha starts empty, and you add your accounts as usual.
 
-It has no "Calendars on this Mac". [What else is different](../experiments/rune/README.md#what-is-different-from-mycal).
+[What is different](../experiments/rune/README.md#what-is-different-from-mycal).
 
 ## Report a problem
 

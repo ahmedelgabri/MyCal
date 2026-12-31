@@ -1,12 +1,11 @@
-import { copyFile, mkdtemp, readFile, writeFile } from 'node:fs/promises'
+import { copyFile, mkdtemp, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 
 import type { Page } from '@playwright/test'
 
-import { expect, MAC_HOME, signIn, test, calendarEvents, sidebar } from './app'
+import { EMAIL, expect, signIn, test, calendarEvents } from './app'
 import type { FakeEvent, FakeGoogle } from './fake-google'
-import type { MacData } from './fake-helper'
 import type { DesktopApp } from './webkit'
 
 const stamp = (date: Date): string => date.toISOString().replaceAll(/[-:]|\.\d{3}/gu, '')
@@ -163,25 +162,13 @@ test('imports a moved occurrence once, leaves out a cancellation and keeps an or
   expect(written.find((event) => event.summary === 'Detached')).toMatchObject({ iCalUID: 'orphan' })
 })
 
-test.describe('with a calendar on this Mac', () => {
-  test.use({ macCalendar: MAC_HOME })
-
-  test('imports into the account whose + was clicked', async ({ app, page, macFile }) => {
-    await signIn(page)
-    await expect(sidebar(page)).toContainText('Home')
-    await choose(app, await saved('kickoff.ics', ics(vevent('kickoff', 'Kickoff', at(8), 'LOCATION:Room 4'))))
-    // The button shows when the pointer is on the account, like the one that removes an account.
-    await page.locator('[data-group-header]', { hasText: 'iCloud' }).hover()
-    await page.getByRole('button', { name: 'Import events into iCloud' }).click()
-
-    const dialog = page.getByRole('dialog', { name: 'Add event' })
-    await expect(dialog.getByLabel('Calendar')).toContainText('Home')
-    await dialog.getByRole('button', { name: 'Add to calendar' }).click()
-    await expect(page.locator('#toast')).toContainText('Imported 1 event.')
-
-    const { writes } = JSON.parse(await readFile(macFile, 'utf8')) as MacData
-    expect(writes).toMatchObject([
-      { command: 'create', request: { calendarId: 'home', fields: { title: 'Kickoff', location: 'Room 4' } } },
-    ])
-  })
+test('imports a picked file into the Google account from its sidebar button', async ({ app, page, google }) => {
+  await signIn(page)
+  await choose(app, await saved('kickoff.ics', ics(vevent('kickoff', 'Kickoff', at(8), 'LOCATION:Room 4'))))
+  await page.locator('[data-group-header]', { hasText: EMAIL }).hover()
+  await page.getByRole('button', { name: `Import events into ${EMAIL}` }).click()
+  const dialog = page.getByRole('dialog', { name: 'Add event' })
+  await dialog.getByRole('button', { name: 'Add to calendar' }).click()
+  await expect(page.locator('#toast')).toContainText('Imported 1 event.')
+  expect(mainEvents(google).find((event) => event.summary === 'Kickoff')).toMatchObject({ location: 'Room 4' })
 })

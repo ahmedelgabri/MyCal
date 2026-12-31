@@ -1,7 +1,7 @@
 import { Clock, Effect } from 'effect'
 
 import type { StoreFailed } from '../../shared/errors'
-import { isFeedSource, isMacSource } from '../../shared/sources'
+import { isFeedSource } from '../../shared/sources'
 import { sameKey, type BlockLink, type LinkStore } from '../blocks'
 import type { BlockIO } from './io'
 import { keyText } from './record'
@@ -15,9 +15,9 @@ import { bindingOf, namesEvent, readTag, sameTagBinding, TagSchema, tagOf, UNREA
 const linkName = (link: BlockLink): string => `link:${keyText(link.target)}`
 
 /** The calendars whose blocks the engine follows: those of Google and iCloud accounts. */
-export const isFollowedSource = (sourceId: string): boolean => !isMacSource(sourceId) && !isFeedSource(sourceId)
+export const isFollowedSource = (sourceId: string): boolean => !isFeedSource(sourceId)
 
-/** Links the old code keeps: a calendar on this Mac at either end, or an original from an iCal link. */
+/** Blocks of events from a link have no account to write a tag to. */
 export const isOldLink = (link: { source: { sourceId: string }; target: { sourceId: string } }): boolean =>
   !isFollowedSource(link.source.sourceId) || !isFollowedSource(link.target.sourceId)
 

@@ -33,7 +33,7 @@ test('measure cold starts', async ({ google }) => {
   const userData = await mkdtemp(path.join(os.tmpdir(), 'mycal-measure-'))
   const macDir = await mkdtemp(path.join(os.tmpdir(), 'mycal-measure-mac-'))
   const macFile = path.join(macDir, 'mac-data.json')
-  await writeFile(macFile, JSON.stringify({ status: 'notDetermined', calendars: [], events: [], writes: [] }))
+  await writeFile(macFile, JSON.stringify({ writes: [] }))
   const env = {
     MYCAL_E2E: '1',
     MYCAL_E2E_USER_DATA: userData,

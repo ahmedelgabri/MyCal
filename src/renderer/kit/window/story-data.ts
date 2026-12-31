@@ -21,8 +21,8 @@ const GREY = '#7b8494'
 const WORK = 'google:lena/work'
 const OFFSITES = 'google:lena/offsites'
 export const HOLIDAYS = 'google:lena/holidays'
-const HOME = 'mac:home'
-const FAMILY = 'mac:family'
+const HOME = 'icloud:lena/home'
+const FAMILY = 'icloud:lena/family'
 
 export const COLORS: Record<string, string> = {
   [WORK]: BLUE,
@@ -32,7 +32,7 @@ export const COLORS: Record<string, string> = {
   [FAMILY]: VIOLET,
 }
 
-/** The sidebar's calendars: one Google account and iCloud on this Mac. */
+/** The sidebar's calendars: one Google account and one iCloud account. */
 export const LISTED = {
   accounts: [
     {
@@ -45,12 +45,17 @@ export const LISTED = {
         { id: HOLIDAYS, title: 'Holidays in the Netherlands', writable: false },
       ],
     },
+    {
+      id: 'icloud:lena',
+      provider: 'icloud' as const,
+      email: 'lena@example.test',
+      calendars: [
+        { id: HOME, title: 'Home', color: RED, writable: true },
+        { id: FAMILY, title: 'Family', color: VIOLET, writable: true },
+      ],
+    },
   ],
   feeds: [],
-  mac: [
-    { id: HOME, title: 'Home', account: 'iCloud', color: RED, writable: true },
-    { id: FAMILY, title: 'Family', account: 'iCloud', color: VIOLET, writable: true },
-  ],
 }
 
 /** A calendar's color by the event's own color, as Google lets an event have one. */
@@ -395,19 +400,19 @@ export const HARD_COLORS = [
 
 /** Each hard color on a day of its own, from Monday 23: busy, then free. */
 export const HARD_EVENTS: CalendarEvent[] = HARD_COLORS.flatMap(({ name }, i) => [
-  timed({ day: 23 + i, from: 10, to: 11, title: name, color: BLUE, more: { sourceId: `mac:${name}` } }),
+  timed({ day: 23 + i, from: 10, to: 11, title: name, color: BLUE, more: { sourceId: `icloud:lena/${name}` } }),
   timed({
     day: 23 + i,
     from: 11.25,
     to: 11.75,
     title: `${name}, free`,
     color: BLUE,
-    more: { sourceId: `mac:${name}`, ...free },
+    more: { sourceId: `icloud:lena/${name}`, ...free },
   }),
 ])
 
 export const HARD_SOURCES: Record<string, string> = Object.fromEntries(
-  HARD_COLORS.map(({ color, name }) => [`mac:${name}`, color]),
+  HARD_COLORS.map(({ color, name }) => [`icloud:lena/${name}`, color]),
 )
 
 const office = { workingLocation: 'office' as const }

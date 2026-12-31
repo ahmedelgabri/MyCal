@@ -5,7 +5,7 @@ import { CalendarList, PersonSearch as PersonSearchView } from './kit/window/Cal
 import type { CalendarListProps } from './kit/window/CalendarList'
 import { CalendarNotice } from './kit/window/CalendarNotice'
 import { sidebarGroups } from './sidebar-order'
-import { accountsAnswer, feedsAnswer, hasGoogle, macCalendarsAnswer, NO_MAC_CALENDARS, type Sources } from './sources'
+import { accountsAnswer, feedsAnswer, hasGoogle, type Sources } from './sources'
 import { usePeopleSuggestions } from './suggestions'
 
 export { AddAccount } from './kit/window/CalendarList'
@@ -25,14 +25,13 @@ export function PersonSearch({ onLookUpPerson }: Pick<CalendarSourcesProps, 'onL
   return <PersonSearchView suggestions={suggestions} onQuery={setQuery} onLookUpPerson={onLookUpPerson} />
 }
 
-/** The sidebar's calendar lists with what the accounts, this Mac and the links give. */
+/** The sidebar's calendar lists with what accounts and links give. */
 export const CalendarSources = memo(function CalendarSources({
   sources,
   onDismissWriteIssue,
   ...on
 }: CalendarSourcesProps): JSX.Element {
   const accounts = useAtomValue(accountsAnswer)
-  const mac = useAtomValue(macCalendarsAnswer) ?? NO_MAC_CALENDARS
   const feeds = useAtomValue(feedsAnswer) ?? []
   // Listing calendars and loading events fail independently; show both so neither hides the other.
   const errors = [...(accounts?.errors ?? []), ...useAtomValue(sources.eventErrors)]
@@ -54,9 +53,8 @@ export const CalendarSources = memo(function CalendarSources({
       )}
       <CalendarList
         {...on}
-        groups={sidebarGroups({ accounts: accounts?.accounts ?? [], feeds, mac: mac.calendars }, order)}
+        groups={sidebarGroups({ accounts: accounts?.accounts ?? [], feeds }, order)}
         errors={errors.filter(({ writeIssue, readWarning }) => writeIssue === undefined && readWarning !== true)}
-        mac={mac}
         isVisible={sources.isVisible}
         colorOf={sources.colorOf}
         onToggle={sources.toggle}

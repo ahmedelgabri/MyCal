@@ -93,6 +93,7 @@ test.describe('a new user, in a build without a Google client', () => {
       return mac.writes.filter((write) => write.command === 'contacts-request').length
     }
     await expect.poll(requests).toBe(1)
+    await expect(welcome.getByRole('button', { name: /Calendars on this Mac/u })).toHaveCount(0)
     await welcome.getByRole('button', { name: /^Google, signed in from MyCal/u }).click()
     await expect(welcome).toContainText('First, a Google Cloud project')
     await welcome.getByRole('button', { name: 'I have a client ID' }).click()

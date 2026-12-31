@@ -21,7 +21,7 @@ export interface SettingsActions {
   removeCommandLine: Effect.Effect<CommandLineStatus, { message: string }>
 }
 
-/** A person's account or the calendars of this Mac, as Settings lists them. */
+/** An account or a calendar from a link, as Settings lists them. */
 export interface AccountLine {
   /** Two accounts can have one address, as a Google and an iCloud one. */
   id: string

@@ -10,7 +10,7 @@ import type { CalendarEvent } from '../../src/shared/types'
 import { CommandLine } from './HomebrewCommand'
 import { WindowLights } from './WindowLights'
 
-const calendars = [...LISTED.accounts.flatMap((account) => account.calendars), ...LISTED.mac]
+const calendars = LISTED.accounts.flatMap((account) => account.calendars)
 type Example = 'events' | 'next' | 'json'
 
 const options: Choice<Example>[] = [

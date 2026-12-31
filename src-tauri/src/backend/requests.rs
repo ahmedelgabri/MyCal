@@ -1,11 +1,6 @@
 use super::*;
 use crate::queue::{basics, fields, strings};
 
-fn occurrence_id(id: &str, start: &str) -> Result<String> {
-    let key = crate::eventkit::identifier(id)?;
-    Ok(format!("{key}@{}", time(start)?.div_euclid(1000)))
-}
-
 fn google_client(value: &Value) -> Result<Option<Client>> {
     // Serde's type errors can include the supplied value. Never echo it to IPC.
     serde_json::from_value(value.clone()).map_err(|_| invalid("Invalid Google client details."))
@@ -159,13 +154,6 @@ impl Backend {
                     self.refresh().await?;
                 }
                 "syncStatus" => return Ok(self.state.lock().unwrap().clone()),
-                "macCalendars" | "requestMacAccess" => {
-                    let result = self.mac.calendars(name == "requestMacAccess").await?;
-                    if result["access"] == "granted" {
-                        self.watch()
-                    }
-                    return Ok(result);
-                }
                 "requestMacContacts" => {
                     self.mac.read(&["contacts-request"]).await?;
                 }
@@ -185,36 +173,19 @@ impl Backend {
                 "createEvent" => {
                     let source = string(0)?;
                     fields(&args[1])?;
-                    if source.starts_with("mac:") {
-                        let event = self.mac.create(source, args[1].clone()).await?;
-                        self.changed();
-                        return Ok(event);
-                    }
                     let temp = format!("pending-{}", uuid::Uuid::new_v4().simple());
                     return self
                         .submit(json!({"kind":"create","sourceId":source,"tempId":temp,"fields":args[1]})).await;
                 }
                 "updateEvent" => {
-                    let (source, _) = key(first)?;
+                    key(first)?;
                     fields(&first["fields"])?;
                     fields(&first["previous"])?;
                     ensure!(
                         matches!(text(first, "scope"), "this" | "all"),
                         "Invalid edit scope"
                     );
-                    if !source.starts_with("mac:") {
                         return self.submit(json!({"kind":"update","change":first})).await;
-                    }
-                    let updated = self.mac.update(first).await?;
-                    // For a series the helper returns its first event, not the edited occurrence.
-                    let id = if first["scope"] == "all" {
-                        occurrence_id(text(first,"id"), text(&first["fields"],"start"))?
-                    } else {
-                        updated["id"].as_str().context("Missing occurrence")?.to_owned()
-                    };
-                    let warnings = self.follow_links(first, Some(&id)).await?;
-                    self.changed();
-                    return Ok(warnings);
                 }
                 "deleteEvent" => {
                     let (source, id, start, scope) = (string(0)?, string(1)?, string(2)?, string(3)?);
@@ -228,7 +199,6 @@ impl Backend {
                         "Invalid delete options."
                     );
                     time(start)?;
-                    if !source.starts_with("mac:") {
                         let mut write =
                             json!({"kind":"delete","sourceId":source,"id":id,"start":start,"scope":scope});
                         for (i, key) in [(4, "notifyGuests"), (5, "revision"), (6, "uid")] {
@@ -241,27 +211,9 @@ impl Backend {
                             crate::network::Refusal(412, "MyCal cannot tell which event this was. Open it and delete it again.".into())
                         );
                         return self.submit(write).await;
-                    }
-                    // No queue protects this write: reach the helper before waiting on remote work.
-                    self.mac.delete(id, start, scope).await?;
-                    let key = json!({"sourceId":source,"id":id,"start":start});
-                    let warnings = self.follow_links(&key, None).await?;
-                    self.changed();
-                    return Ok(warnings);
                 }
                 "repeatOf" => {
                     let (source, id) = key(first)?;
-                    if source.starts_with("mac:") {
-                        let response = self
-                            .mac
-                            .read(&["rule", crate::eventkit::identifier(id)?, string(1)?])
-                            .await?;
-                        return Ok(if response["other"] == true {
-                            json!("other")
-                        } else {
-                            response["rule"].clone()
-                        });
-                    }
                     let _access = self.read_account(source).await;
                     let result = if source.starts_with("icloud:") {
                         self.cloud(source, false).await?.repeat(source, id).await
@@ -271,34 +223,17 @@ impl Backend {
                     return self.reached(source, result);
                 }
                 "moveEvent" => {
-                    let (source, id) = key(first)?;
-                    let destination = string(2)?;
+                    let (source, _) = key(first)?;
+                    let destination = string(1)?;
                     ensure!(
-                        source.split_once('/').is_some_and(|(account,_)| destination.split_once('/').is_some_and(|(to,_)| account == to))
-                            || (source.starts_with("mac:") && destination.starts_with("mac:")),
-                        unsupported("Events can only move between calendars of one account, or between calendars on this Mac.")
+                        source.split_once('/').is_some_and(|(account,_)| destination.split_once('/').is_some_and(|(to,_)| account == to)),
+                        unsupported("Events can only move between calendars of one account.")
                     );
-                    if source.starts_with("mac:") {
-                        // A combined edit has already moved the occurrence in
-                        // time. The editor still passes the pre-edit event ID.
-                        let start = string(1)?;
-                        let from = crate::blocks::Key { source_id: source.into(), id: occurrence_id(id, start)? };
-                        let event = self.mac.move_event(id, start, destination).await?;
-                        let mut to = from.clone();
-                        to.source_id = destination.into();
-                        to.id = event["id"].as_str().context("Missing occurrence")?.to_owned();
-                        self.move_links(&from, &to).await?;
-                    } else {
-                        self.move_original(first, destination).await?;
-                    }
+                    self.move_original(first, destination).await?;
                     self.changed();
                 }
                 "setWorkingLocation" | "respond" => {
                     let (source, id) = key(first)?;
-                    ensure!(
-                        !source.starts_with("mac:"),
-                        unsupported("macOS does not let apps answer invitations. Answer in Calendar.")
-                    );
                     if name == "respond" {
                         ensure!(
                             matches!(string(1)?, "accepted" | "declined" | "maybe")
@@ -359,8 +294,6 @@ impl Backend {
                         if !self.db().color_feed(source, string(1)?)? {
                             return Err(invalid("That calendar is no longer in MyCal."));
                         }
-                    } else if source.starts_with("mac:") {
-                        self.mac.color(source, string(1)?).await?;
                     } else {
                         self.account_color(source, string(1)?).await?
                     }
@@ -380,8 +313,6 @@ impl Backend {
                     }
                     return self.search(name, &args).await
                 }
-                "openMacPrivacySettings" => self
-                    .browse("x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars")?,
                 "openLocationPrivacySettings" => self.browse(
                     "x-apple.systempreferences:com.apple.preference.security?Privacy_LocationServices",
                 )?,
@@ -421,7 +352,7 @@ impl Backend {
                     .await?;
                 }
                 "removeBlock" => {
-                    self.remove_block(crate::blocks::Key::from(first)?, string(1)?, &args[2])
+                    self.remove_block(crate::blocks::Key::from(first)?, &args[1])
                         .await?
                 }
                 "takeImportFile" => return feeds::opened(&self.file.lock().unwrap().take()),
@@ -434,13 +365,9 @@ impl Backend {
                         imported(event)?;
                     }
                     let source = string(0)?;
-                    let _guard = if source.starts_with("mac:") {
-                        None
-                    } else {
-                        let guard = self.sync.lock().await;
-                        self.before_direct_write(source).await?;
-                        Some((guard, self.account_gate(source).write_owned().await))
-                    };
+                    let _guard = self.sync.lock().await;
+                    self.before_direct_write(source).await?;
+                    let _account = self.account_gate(source).write_owned().await;
                     return self
                         .import_events(source, events, items(&args[2]))
                         .await;

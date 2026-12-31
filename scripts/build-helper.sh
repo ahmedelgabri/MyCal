@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the EventKit helper and the location module for Apple Silicon. Skips
+# Builds the Contacts helper and the location module for Apple Silicon. Skips
 # each one when it is newer than its sources, so dev startup stays fast.
 set -euo pipefail
 
@@ -11,7 +11,7 @@ mkdir -p "$bin"
 src="$root/native/eventkit-helper"
 out="$bin/eventkit-helper"
 if [[ ! -f "$out" || "$src/main.swift" -nt "$out" || "$src/Info.plist" -nt "$out" ]]; then
-  # The embedded Info.plist carries the calendar usage text when the helper
+  # The embedded Info.plist carries the Contacts usage text when the helper
   # runs on its own, for example from a terminal.
   xcrun swiftc -O \
     -target arm64-apple-macos14.0 \

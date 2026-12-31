@@ -182,7 +182,6 @@ impl Backend {
                 "{provider} accounts: {count}\n{provider} calendars: {calendars}\n"
             ));
         }
-        let mac = self.mac.calendars(false).await?;
         let sync = self.state.lock().unwrap().clone();
         let waiting = self.db().pending()?.len();
         let problems = self
@@ -196,8 +195,8 @@ impl Backend {
             .transpose()?
             .unwrap_or_else(|| "none".into());
         report.push_str(&format!(
-            "Mac calendar access: {}\nMac calendars: {}\nSync: {}\nLast answer from an account: {last}\nChanges waiting to be sent: {waiting}\nOpened at login: {}\n\n{problems}",
-            text(&mac,"access"), items(&mac["calendars"]).len(), text(&sync,"state"), self.login.load(Ordering::Acquire)
+            "Sync: {}\nLast answer from an account: {last}\nChanges waiting to be sent: {waiting}\nOpened at login: {}\n\n{problems}",
+            text(&sync,"state"), self.login.load(Ordering::Acquire)
         ));
         self.copy(&report).await?;
         self.notify(

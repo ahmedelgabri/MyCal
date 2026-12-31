@@ -98,16 +98,6 @@ async function checkCalendar(): Promise<string> {
   const { events } = value(await bridge.events(...range))
   if (!events.some((event) => event.title === 'Standup')) throw new Error('Missing Google event')
   if (!changed) throw new Error('Missing account event')
-  const previous = {
-    title: 'Appointment',
-    start: new Date(now).toISOString(),
-    end: new Date(now + 3600_000).toISOString(),
-    allDay: false,
-    busy: true,
-  }
-  const { sourceId, id, start } = value(await bridge.createEvent('mac:home', previous))
-  value(await bridge.updateEvent({ sourceId, id, previous, fields: { ...previous, title: 'Moved' }, scope: 'this' }))
-  value(await bridge.deleteEvent(sourceId, id, start, 'this'))
   const file = value(
     await bridge.readImport(
       'test.ics',
@@ -149,7 +139,6 @@ async function report(): Promise<void> {
 // Playwright cannot drive WKWebView on macOS. Run only inside the isolated test window.
 if (Object.hasOwn(window, 'mycalTest')) {
   localStorage.setItem('welcome-seen', 'yes')
-  localStorage.setItem('mac-notice-shown', new Date().toLocaleDateString('sv'))
   window.addEventListener('error', (event) => {
     failures.push(event.message)
   })

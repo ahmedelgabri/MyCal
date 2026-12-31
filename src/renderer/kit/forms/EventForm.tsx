@@ -3,7 +3,7 @@ import { Effect } from 'effect'
 import { useRef, useState } from 'react'
 import type { ChangeEvent, JSX } from 'react'
 
-import { isGoogleSource, isICloudSource, isMacSource } from '../../../shared/sources'
+import { isGoogleSource, isICloudSource } from '../../../shared/sources'
 import type {
   AutoDecline,
   CalendarChoice,
@@ -718,9 +718,8 @@ function ShowAsRows({ kind, values, set }: { kind: EventKind; values: FormValues
  * office, focus time and a working location. `close` gets the calendar and the fields to save.
  */
 const invitesAllowed = (sourceId: string, options: EditorOptions): boolean =>
-  !isMacSource(sourceId) &&
-  (!isICloudSource(sourceId) ||
-    (options.calendars?.find((choice) => choice.sourceId === sourceId)?.canInvite ?? options.canInvite) === true)
+  !isICloudSource(sourceId) ||
+  (options.calendars?.find((choice) => choice.sourceId === sourceId)?.canInvite ?? options.canInvite) === true
 
 function useDraft(options: EditorOptions): {
   values: FormValues

@@ -9,7 +9,7 @@ use crate::ask::{Answer, Ask};
 use crate::dates;
 use crate::editing::{Fields, Scope};
 use crate::kit::Look;
-use crate::model::{Event, EventKey, Location, Reply, can_move_between, is_icloud, is_mac};
+use crate::model::{Event, EventKey, Location, Reply, can_move_between, is_icloud};
 use crate::sources::Choice;
 use crate::state::State;
 
@@ -160,7 +160,7 @@ impl State {
         tx: &mut Tx,
     ) {
         let had = previous.is_some_and(|event| event.scheduling || Fields::of(event).has_guests());
-        if is_mac(source) || !(had || fields.has_guests()) {
+        if !(had || fields.has_guests()) {
             then(self, fields, tx);
             return;
         }
@@ -231,10 +231,10 @@ impl State {
                     s.send("updateEvent", [update]);
                     return;
                 }
-                let (key, start) = (json!(changed.key()), fields.start);
+                let key = json!(changed.key());
                 let target = target.clone();
                 s.send_then("updateEvent", [update], move |s, _| {
-                    s.send("moveEvent", [key, start.into(), target.into()]);
+                    s.send("moveEvent", [key, target.into()]);
                 });
             };
             s.with_mail(&event.source_id, fields.clone(), Some(&event), then, tx);
@@ -254,10 +254,9 @@ impl State {
             move |s: &mut Self, scope: Scope, tx: &mut Tx| {
                 // Only the organizer mails the guests; deleting an invitation takes it off the user's
                 // calendar only.
-                let mails = !is_mac(&event.source_id)
-                    && (event.scheduling
-                        || ((event.editable || event.block_organizer)
-                            && Fields::of(&event).has_guests()));
+                let mails = event.scheduling
+                    || ((event.editable || event.block_organizer)
+                        && Fields::of(&event).has_guests());
                 if !mails {
                     s.delete_later(event.clone(), scope, false, tx);
                     return;
@@ -364,10 +363,7 @@ impl State {
 
     pub fn move_event(&mut self, event: &Event, target: &str) {
         self.close_details();
-        self.send(
-            "moveEvent",
-            [event.intent(), event.start.as_str().into(), target.into()],
-        );
+        self.send("moveEvent", [event.intent(), target.into()]);
     }
 
     /// Changes one day's working location; none takes it from that day.
@@ -464,10 +460,7 @@ impl State {
             }
             of
         });
-        self.send(
-            "removeBlock",
-            [json!(event.key()), event.start.as_str().into(), json!(of)],
-        );
+        self.send("removeBlock", [json!(event.key()), json!(of)]);
     }
 
     /// The hour after this one, as the button "Event" offers it.

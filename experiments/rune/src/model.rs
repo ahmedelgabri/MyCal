@@ -401,11 +401,6 @@ pub fn is_icloud(source: &str) -> bool {
 pub fn is_google(source: &str) -> bool {
     source.starts_with("google:")
 }
-/// Calendars on this Mac go away on 1 January 2027, so this app never shows them.
-pub fn is_mac(source: &str) -> bool {
-    source.starts_with("mac:")
-}
-
 /// The account a calendar belongs to: its source ID up to the slash.
 pub fn account_of(source: &str) -> &str {
     source.split_once('/').map_or("", |(account, _)| account)
@@ -422,7 +417,6 @@ pub fn can_move_between(from: &str, to: &str) -> bool {
 
 pub fn can_reply(event: &Event) -> bool {
     event.response.is_some()
-        && !is_mac(&event.source_id)
         && if is_icloud(&event.source_id) {
             event.replyable == Some(true)
         } else {

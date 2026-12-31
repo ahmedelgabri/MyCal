@@ -130,7 +130,6 @@ pub fn failure(name: &str, error: anyhow::Error) -> Value {
             "blockEvent" | "removeBlock" | "answerHeldBlocks" => "BlockFailed",
             "copyDebugInfo"
             | "copyText"
-            | "openMacPrivacySettings"
             | "openLocationPrivacySettings"
             | "openNotificationSettings"
             | "commandLine"
@@ -194,7 +193,7 @@ pub struct Backend {
     // A block pass never needs the queue, nor a new event the block pass.
     sync: AsyncMutex<()>,
     block_pass: AsyncMutex<()>,
-    // EventKit edits must update blocks.json even while a remote write is stalled.
+    // Serialize writes to blocks.json, including links for events from feeds.
     link_edits: AsyncMutex<()>,
     feed_refresh: AsyncMutex<()>,
     feed_headers: Mutex<HashMap<String, reqwest::header::HeaderMap>>,
@@ -206,7 +205,6 @@ pub struct Backend {
     selected: Mutex<Value>,
     agenda: agenda::Agenda,
     file: Mutex<Value>,
-    watching: AtomicBool,
     asked_contacts: AtomicBool,
     login: AtomicBool,
     running: AtomicBool,
@@ -258,13 +256,14 @@ impl Backend {
         };
         ensure!(helper.is_absolute(), "Expected an absolute helper path");
         let people = search::load_people(&store)?;
-        let calendars = profile
+        let mut calendars: Vec<Value> = profile
             .read("calendars.json")
             .unwrap_or_else(|_| {
                 eprintln!("Cannot read calendars.json");
                 None
             })
             .unwrap_or_default();
+        calendars.retain(|c| !text(c, "sourceId").starts_with("mac:"));
         let login = !testing && !cfg!(debug_assertions) && crate::native::opens_at_login();
         Ok(Self {
             host,
@@ -295,7 +294,6 @@ impl Backend {
             selected: Mutex::default(),
             agenda: agenda::Agenda::default(),
             file: Mutex::default(),
-            watching: AtomicBool::new(false),
             asked_contacts: AtomicBool::new(false),
             login: AtomicBool::new(login),
             running: AtomicBool::new(true),
@@ -391,12 +389,6 @@ impl Backend {
             .await
         });
         self.background(|this| async move {
-            if this.mac.calendars(false).await?["access"] == "granted" {
-                this.watch()
-            }
-            Ok(())
-        });
-        self.background(|this| async move {
             while this.running.load(Ordering::Acquire) {
                 if *this.automatic.lock().unwrap() == Some(true) {
                     let _ = this.check_updates().await;
@@ -406,26 +398,6 @@ impl Backend {
             Ok(())
         });
         self.start_sync();
-    }
-
-    fn watch(self: &Arc<Self>) {
-        if self.watching.swap(true, Ordering::AcqRel) {
-            return;
-        }
-        self.background(|this| async move {
-            let result = this
-                .mac
-                .watch(
-                    || {
-                        this.notify("mac:changed", Value::Null);
-                        this.changed()
-                    },
-                    |message| this.problem(message),
-                )
-                .await;
-            this.watching.store(false, Ordering::Release);
-            result
-        });
     }
 
     /// Starts to quit: the window hears nothing more. False when it had started already.
@@ -493,11 +465,7 @@ impl Backend {
                 self.agenda.redraw.notify_one();
                 self.background(|this| async move { this.refresh().await })
             }
-            "zone" => self.background(|this| async move {
-                this.mac.clear().await;
-                this.changed();
-                Ok(())
-            }),
+            "zone" => self.changed(),
             "debug" => self.background(|this| async move { this.debug().await }),
             "report" => {
                 let _ = self.browse("https://github.com/ahmedelgabri/MyCal/issues/new/choose");

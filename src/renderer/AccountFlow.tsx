@@ -6,11 +6,11 @@ import { SETUP_PROMPT } from '../shared/agent-prompt'
 import { startMs } from '../shared/event-time'
 import { NO_CALENDAR_ACCESS } from '../shared/messages'
 import { counted } from '../shared/text'
-import type { CalendarEvent, FeedPreview, MacCalendars } from '../shared/types'
+import type { CalendarEvent, FeedPreview } from '../shared/types'
 import { calendar, type RequestFailed } from './calendar-api'
 import { addDays, startOfDay, startOfWeek } from './dates'
-import { openColorPicker, openMacRemovalNotice } from './Dialogs'
-import { listen, useScoped, useLatestRun, run } from './dom-effects'
+import { openColorPicker } from './Dialogs'
+import { useScoped, useLatestRun, run } from './dom-effects'
 import { FlowDialog, type PickGroup } from './kit/forms/account-flow/parts'
 import {
   FewSettingsStep,
@@ -22,19 +22,16 @@ import {
   ICloudStep,
   LinkStep,
   LookStep,
-  MacAskStep,
-  MacRefusedStep,
   PickStep,
   type Source,
   StartStep,
   TipsStep,
 } from './kit/forms/account-flow/steps'
 import { GUIDE_URL } from './kit/forms/GoogleForm'
-import type { MoveTo } from './kit/forms/MacRemovalNotice'
 import { openPopup } from './popup'
 import { registry } from './registry'
 import type { SettingsStore } from './settings'
-import { accountsAnswer, macAccountName, macCalendarsAnswer, type Sources } from './sources'
+import { accountsAnswer, type Sources } from './sources'
 
 export interface AccountFlowDeps {
   settings: SettingsStore
@@ -42,14 +39,10 @@ export interface AccountFlowDeps {
   /** Reads the accounts or the links again and draws what changed. */
   refreshAccounts: Effect.Effect<void, RequestFailed>
   loadFeeds: Effect.Effect<void, RequestFailed>
-  /** Draws the calendar again after the calendars on this Mac changed. */
-  redraw: () => void
 }
 
 type Step =
   | { at: 'start' }
-  | { at: 'mac-ask' }
-  | { at: 'mac-refused' }
   | { at: 'pick'; groups: PickGroup[]; sub: string; shown: ReadonlySet<string> }
   | { at: 'google-project' }
   | { at: 'google-values'; id: string; secret: string; error?: string }
@@ -65,14 +58,12 @@ type Place = Step['at'][]
 
 /**
  * The steps of a path, for the line that says where the user is. A step that is not needed is not on it:
- * macOS already gave the calendars, or MyCal already has a Google project. Only the first run ends with
- * the look, the settings and what is worth knowing.
+ * skip Google setup if the project is ready. Only the first run ends with settings and tips.
  */
-function pathOf(source: Source, known: { mac: boolean; client: boolean }, firstRun: boolean): Place[] {
+function pathOf(source: Source, hasClient: boolean, firstRun: boolean): Place[] {
   const own: Record<Source, Place[]> = {
-    mac: [...(known.mac ? [] : [['mac-ask', 'mac-refused'] as Place]), ['pick']],
     google: [
-      ...(known.client ? [] : [['google-project'] as Place, ['google-values'] as Place]),
+      ...(hasClient ? [] : [['google-project'] as Place, ['google-values'] as Place]),
       ['google-waiting', 'google-refused'],
       ['pick'],
     ],
@@ -89,22 +80,6 @@ function foundNote({ events, next }: FeedPreview): string {
   if (next === undefined) return 'No events in the next year.'
   const day = new Date(startMs({ start: next })).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })
   return `${counted(events, 'event')} in the next year, the next one on ${day}`
-}
-
-/** @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them. */
-const macAccess = (): MacCalendars['access'] | undefined => registry.get(macCalendarsAnswer)?.access
-
-/** @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them. */
-const macGroups = (): PickGroup[] => {
-  const calendars = registry.get(macCalendarsAnswer)?.calendars ?? []
-  return [...new Set(calendars.map((entry) => entry.account))].map((account) => {
-    const own = calendars.filter((entry) => entry.account === account)
-    return {
-      name: macAccountName(account),
-      detail: counted(own.length, 'calendar'),
-      calendars: own.map(({ id, title, color }) => ({ id, name: title, color })),
-    }
-  })
 }
 
 const accountGroups = (sources: Sources, accountId: string): PickGroup[] =>
@@ -131,22 +106,22 @@ function Steps({
 }: {
   deps: AccountFlowDeps
   firstRun: boolean
-  start?: MoveTo
+  start?: 'google'
   close: () => void
 }): JSX.Element {
   const { settings, sources } = deps
   // What MyCal has already, so the steps that ask for it are left out.
-  const [known, setKnown] = useState({ mac: macAccess() === 'granted', client: false })
+  const [hasClient, setHasClient] = useState(false)
   const all = useAtomValue(settings.state)
-  const [source, setSource] = useState<Source>('mac')
-  const [step, setStep] = useState<Step>(start === 'icloud' ? { at: 'icloud' } : { at: 'start' })
+  const [source, setSource] = useState<Source>('google')
+  const [step, setStep] = useState<Step>({ at: 'start' })
   // Kept with the step it happened on, so it goes away with that step.
   const [failure, setFailure] = useState<{ on: Step; text: string }>()
   // Only the newest step's work may move the steps: a sign-in or a read the user left behind is interrupted.
   const latest = useLatestRun()
   const [now] = useState(() => new Date())
 
-  const path = pathOf(source, known, firstRun)
+  const path = pathOf(source, hasClient, firstRun)
   const frame = (onBack: () => void): Frame => ({
     hour: now.getHours() + now.getMinutes() / 60,
     sky: all.sky,
@@ -178,40 +153,6 @@ function Steps({
     setStep({ at: 'pick', groups, sub, shown: new Set(idsOf(groups).filter((id) => sources.isVisible(id))) })
   }
 
-  function askMac(ask: boolean): void {
-    latest(
-      (ask ? calendar.requestMacAccess() : calendar.macCalendars()).pipe(
-        Effect.flatMap((mac) =>
-          Effect.sync(() => {
-            sources.setMacCalendars(mac)
-            deps.redraw()
-            if (mac.access !== 'granted') {
-              setStep({ at: 'mac-refused' })
-              return
-            }
-            const groups = macGroups()
-            pick(groups, `On this Mac, in ${counted(groups.length, 'account')}.`)
-          }),
-        ),
-        Effect.catchTag('RequestFailed', failedOn(step)),
-      ),
-    )
-  }
-  // "MyCal sees the change by itself": the user comes back from System Settings, and the window gets the focus.
-  const refused = step.at === 'mac-refused'
-  useScoped(
-    () =>
-      refused
-        ? listen(window, 'focus', () =>
-            Effect.sync(() => {
-              askMac(false)
-            }),
-          )
-        : Effect.void,
-    // askMac reads nothing that changes while this step shows, so the effect follows the step alone.
-    [refused],
-  )
-
   const signIn = Effect.gen(function* () {
     yield* Effect.sync(() => {
       setStep({ at: 'google-waiting' })
@@ -232,7 +173,7 @@ function Steps({
       Effect.gen(function* () {
         // A build with its own Google project, or a project saved before, has nothing to ask for.
         const client = (yield* calendar.googleClient()).source !== 'none'
-        setKnown((before) => ({ ...before, client }))
+        setHasClient(client)
         setSource('google')
         if (client) yield* signIn
         else setStep({ at: 'google-project' })
@@ -240,7 +181,6 @@ function Steps({
     )
   }
 
-  // Opened from the notice about calendars on this Mac with "Add Google": straight to Google's steps.
   useScoped(
     () =>
       start === 'google'
@@ -266,7 +206,7 @@ function Steps({
             }),
           onSuccess: () =>
             Effect.sync(() => {
-              setKnown((before) => ({ ...before, client: true }))
+              setHasClient(true)
             }).pipe(Effect.andThen(signIn)),
         }),
       ),
@@ -353,49 +293,12 @@ function Steps({
         copyPrompt={calendar.copyText(SETUP_PROMPT)}
         onPick={Match.type<Source>().pipe(
           Match.when('google', startGoogle),
-          Match.when('mac', () => {
-            // Going away (#233): the notice says why, and offers the ways that stay.
-            latest(
-              openMacRemovalNotice().pipe(
-                Effect.flatMap((to) =>
-                  Effect.sync(() => {
-                    if (to === 'google') startGoogle()
-                    if (to === 'icloud') setStep({ at: 'icloud' })
-                  }),
-                ),
-              ),
-            )
-          }),
           Match.whenOr('icloud', 'link', (other) => {
             setSource(other)
             setStep(other === 'icloud' ? { at: 'icloud' } : { at: 'link', link: '', reading: false })
           }),
           Match.exhaustive,
         )}
-      />
-    )
-  }
-  if (step.at === 'mac-ask') {
-    return (
-      <MacAskStep
-        frame={frame(toStart)}
-        onAsk={() => {
-          askMac(true)
-        }}
-      />
-    )
-  }
-  if (step.at === 'mac-refused') {
-    return (
-      <MacRefusedStep
-        frame={frame(toStart)}
-        onOpenSettings={() => {
-          run(calendar.openMacPrivacySettings())
-        }}
-        onCheck={() => {
-          askMac(false)
-        }}
-        onOtherWay={toStart}
       />
     )
   }
@@ -569,7 +472,7 @@ function Steps({
  * Opens the account flow: for a new user as the first run, later from "Add an account" in the sidebar.
  * Ends when they reach the end or leave it.
  */
-export const openAccountFlow = (deps: AccountFlowDeps, firstRun: boolean, start?: MoveTo): Effect.Effect<void> =>
+export const openAccountFlow = (deps: AccountFlowDeps, firstRun: boolean, start?: 'google'): Effect.Effect<void> =>
   openPopup<true>((close) => {
     const leave = (): void => {
       close(null)

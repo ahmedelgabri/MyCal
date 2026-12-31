@@ -1,6 +1,6 @@
 // What compare.ts does inside MyCal's window. reference.ts puts this file into the page as `compare`, so it
 // imports nothing but types.
-import type { Box, Without } from './shots.ts'
+import type { Box } from './shots.ts'
 
 type Values = Record<string, unknown>
 
@@ -67,19 +67,6 @@ export function place(target: string): Place | null {
   const is = (element: Element): boolean => element.textContent.trim() === text && element.children.length === 0
   const box = (kind === undefined ? all[0] : all.find(is))?.getBoundingClientRect()
   return box ? { x: box.x + box.width / 2, y: box.y + box.height / 2 } : null
-}
-
-/** Takes out what MyCal Alpha leaves out. */
-export function hide({ button, section, text }: Without): void {
-  const parts = [...document.querySelectorAll('h2')].filter((one) => one.textContent === section)
-  const buttons = [...document.querySelectorAll('button')].filter((one) => one.textContent.startsWith(button))
-  for (const one of [...parts.map((title) => title.parentElement), ...buttons])
-    one?.style.setProperty('display', 'none')
-  const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
-  while (texts.nextNode()) {
-    const node = texts.currentNode as Text
-    if (node.data.includes(text)) node.data = node.data.replace(text, '')
-  }
 }
 
 const round = (value: number): number => Math.round(value * 100) / 100
