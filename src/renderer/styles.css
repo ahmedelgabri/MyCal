@@ -581,7 +581,8 @@ button.sync-status:hover {
   flex: 0 0 18px;
   width: 18px;
   height: 18px;
-  margin-right: 2px;
+  order: 1;
+  margin-inline: 8px 2px;
   border-radius: 50%;
   background: var(--mc-bad);
   color: #fff;
@@ -1026,8 +1027,15 @@ a:not([class]) {
   inset-inline-end: 48px;
 }
 
-.account-header:has(.account-warning) {
-  padding-inline-end: 72px;
+/* Keep the warning in place when actions appear, so Reconnect stays under the pointer. */
+.account-warning ~ .account-remove {
+  position: static;
+  translate: none;
+  margin: -2px 0 -2px 2px;
+}
+
+.account-header:not(:hover) .account-warning ~ .account-remove:not([aria-expanded='false']) {
+  display: none;
 }
 
 /* A folded list would look like an account with no calendars: its button stays in view and says otherwise. */
@@ -1036,6 +1044,6 @@ a:not([class]) {
 }
 
 /* The provider's name ends before that button, not under it. */
-.account-header:has(.account-collapse[aria-expanded='false']) .account-text {
+.account-header:has(.account-collapse[aria-expanded='false']):not(:has(.account-warning)) .account-text {
   padding-inline-end: 24px;
 }

@@ -98,7 +98,13 @@ test('connects direct iCloud alongside Google, keeps a complete cache and reconn
   await expect(page.getByText(`${EMAIL_ICLOUD} is signed out.`)).toBeVisible()
   dav.state.mode = 'ok'
   dav.state.principal = '/345/'
-  await page.getByRole('button', { name: `Reconnect ${EMAIL_ICLOUD}` }).click()
+  const warning = page.getByRole('button', { name: `Reconnect ${EMAIL_ICLOUD}` })
+  await warning.scrollIntoViewIfNeeded()
+  const beforeHover = await warning.boundingBox()
+  await warning.hover()
+  await expect(page.getByRole('button', { name: `Import events into ${EMAIL_ICLOUD}` })).toBeVisible()
+  expect(await warning.boundingBox()).toEqual(beforeHover)
+  await warning.click()
   const reconnect = page.getByRole('dialog', { name: 'Reconnect iCloud' })
   await reconnect.getByLabel('App-specific password').fill(PASSWORD_ICLOUD)
   await reconnect.getByRole('button', { name: 'Connect to iCloud' }).click()

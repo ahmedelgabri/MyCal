@@ -5,7 +5,7 @@ import type { JSX } from 'react'
 import { expect, userEvent, within } from 'storybook/test'
 
 import type { SourceError } from '../../../shared/types'
-import { withSteps } from '../overlay-story'
+import { click, withSteps, type Steps } from '../overlay-story'
 import { person, toggled, useStoryListProps } from './calendar-list-story'
 import { AddAccount, CalendarList, PersonSearch } from './CalendarList'
 
@@ -123,7 +123,28 @@ export const SuggestedPeople: Story = {
   ),
 }
 
+const warningLayout: Steps = (root) =>
+  Effect.gen(function* () {
+    const rows = root.querySelectorAll('.account-header:has(.account-warning)')
+    yield* Effect.tryPromise(async () => {
+      await root.ownerDocument.fonts.ready
+      await expect(rows.length).toBeGreaterThan(0)
+    })
+    yield* Effect.forEach(rows, (row) =>
+      Effect.tryPromise(async () => {
+        const email = row.querySelector('.account-email')
+        if (email && !row.matches(':hover')) await expect(email.scrollWidth).toBeLessThanOrEqual(email.clientWidth)
+        const warning = row.querySelector('.account-warning')?.getBoundingClientRect()
+        const provider = row.querySelector('.account-provider')?.getBoundingClientRect()
+        if (!warning || !provider) throw new Error('Missing warning or provider')
+        await expect(warning.left - provider.right).toBeGreaterThanOrEqual(4)
+        await expect(row.getBoundingClientRect().right - warning.right).toBeLessThanOrEqual(4)
+      }),
+    )
+  })
+
 export const ICloudWarning: Story = {
+  ...withSteps(warningLayout),
   render: (): JSX.Element => (
     <Sidebar noGoogle failedFeed errors={[{ sourceId: 'icloud:lena', message: 'A calendar could not be read.' }]} />
   ),
@@ -134,6 +155,19 @@ export const Reconnect: Story = {
 }
 
 export const AccountThatFailed: Story = {
+  ...withSteps((root) =>
+    Effect.gen(function* () {
+      yield* warningLayout(root)
+      const toggle = '.account-header:has(.account-warning) .account-collapse'
+      yield* click(root, toggle)
+      yield* Effect.tryPromise(async () => {
+        const button = await within(root).findByRole('button', { name: 'Show the calendars of lena@studio.example' })
+        const warning = within(root).getByRole('button', { name: 'Reconnect lena@studio.example' })
+        await expect(button.getBoundingClientRect().right).toBeLessThanOrEqual(warning.getBoundingClientRect().left)
+      })
+      yield* click(root, toggle)
+    }),
+  ),
   render: (): JSX.Element => (
     <Sidebar errors={[{ sourceId: 'google:lena', message: 'Google did not answer. MyCal shows what it has.' }]} />
   ),
