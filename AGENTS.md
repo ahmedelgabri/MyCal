@@ -7,6 +7,7 @@ MyCal is a personal macOS calendar app: Electron, TypeScript, React, Effect in t
 What no check can hold:
 
 - **The backlog** is the GitHub project [MyCal](https://github.com/users/ahmedelgabri/projects/2). Work on Todo items only; work that has no item yet gets one first. Set an item to In Progress before you start (`scripts/backlog.sh N Status "In Progress"`). When you finish, close its issue and set it to Done. `docs/BACKLOG.md` has the rest.
+- **Storybook is the source of truth for the UI.** Define every new or changed UI state and interaction in Storybook first. Ship the story and app change together, including fixes and removals. Use the same components and styles in both. Keep `Design/Mockup` in sync and remove obsolete examples. Verify the affected stories in Chromium with `pnpm test:storybook` and check that they match the app.
 - **Commits.** The repo uses `jj`, not `git`. Make small, atomic commits with Conventional Commits messages; the release notes are made from them.
 - **Before a push,** review the commits to push for reuse, simplicity, wasted work and depth (`/simplify` in Claude Code), and fix what it finds.
 - **No personal details** in the repo, such as employers or work machines.
