@@ -1008,9 +1008,9 @@ fn a_recorded_key_is_taken_from_the_action_that_had_it() {
     assert!(!window.shows("shortcut-Today"));
 
     window.press(Key::Text("j".into()));
-    assert_eq!(window.first_day(), "2026-11-23");
+    assert_eq!(window.first_day(), "2026-11-22");
     window.press(Key::Text("w".into()));
-    assert_eq!(window.first_day(), "2026-11-16");
+    assert_eq!(window.first_day(), "2026-11-15");
 }
 
 #[test]
@@ -1024,7 +1024,7 @@ fn secondary_calendar_follows_the_picked_day_and_changes_language() {
     window.click("العربية");
     window.press(Key::Escape);
     window.click("month-2026-11-17");
-    assert_eq!(window.first_day(), "2026-11-16");
+    assert_eq!(window.first_day(), "2026-11-15");
     let year = window.place("١٤٤٨ هـ").expect("secondary year");
     let date = window.place("٧ جمادى الآخرة").expect("selected date");
     let first = window.place("month-2026-11-01").expect("first day");
@@ -1036,7 +1036,7 @@ fn secondary_calendar_follows_the_picked_day_and_changes_language() {
     window.write("w");
     window.click("month-2026-11-17");
     window.click("next-month");
-    assert_eq!(window.first_day(), "2026-12-14");
+    assert_eq!(window.first_day(), "2026-12-13");
     window.press(Key::Text("d".into()));
     assert!(
         window
@@ -1052,7 +1052,18 @@ fn another_first_day_of_the_week_moves_the_days_in_view() {
     window.press_with(Key::Command(','), COMMAND);
     window.click("Calendar");
     window.click("Sunday");
-    assert_eq!(window.first_day(), "2026-11-15");
+    assert_eq!(window.first_day(), "2026-11-14");
+    window.click("Saturday");
+    assert_eq!(window.first_day(), "2026-11-13");
+    window.click("Show weekends");
+    assert_eq!(window.first_day(), "2026-11-16");
+    window.press(Key::Escape);
+    window.click("Next");
+    assert_eq!(window.first_day(), "2026-11-23");
+    window.press_with(Key::Command(','), COMMAND);
+    window.click("Calendar");
+    window.click("Show weekends");
+    assert_eq!(window.first_day(), "2026-11-20");
 }
 
 #[test]
@@ -1062,7 +1073,7 @@ fn the_command_menu_goes_to_a_typed_date() {
     window.write("2027-03-02");
     window.press(Key::Enter);
     assert!(!window.shows("command"));
-    assert_eq!(window.first_day(), "2027-03-01");
+    assert_eq!(window.first_day(), "2027-02-28");
 }
 
 #[test]
@@ -1400,10 +1411,7 @@ fn what_is_next_today_shows_beside_other_months() {
     );
     assert!(window.shows("Up next") && window.shows("Lunch"));
     window.click("up-next");
-    assert_eq!(
-        window.rt.state.grid.in_view().0,
-        at(0, 0).date() - chrono::Duration::days(4)
-    );
+    assert_eq!(window.first_day(), "2026-11-15");
 }
 
 impl Window {

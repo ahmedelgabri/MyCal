@@ -218,7 +218,7 @@ fn month(s: &State, t: &Theme) -> El {
         s.grid.focus()
     };
     let secondary = settings.secondary(picked);
-    let highlighted = if secondary.is_some() {
+    let highlighted = if secondary.is_some() && (after - first).num_days() != 7 {
         let start = dates::start_of_week(picked, settings.week_start);
         start..dates::add(start, 7)
     } else if s.grid.view.has_hours() {

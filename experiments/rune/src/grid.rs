@@ -135,6 +135,7 @@ impl Grid {
         };
         let first = match self.view {
             View::Day | View::Days => day,
+            View::Week if self.weekends => dates::start_of_week(day, (self.week_start + 6) % 7),
             View::Week => dates::start_of_week(day, self.week_start),
             View::Month => dates::start_of_week(dates::month_start(day), self.week_start),
             View::Year => day.with_ordinal(1).unwrap_or(day),
@@ -156,9 +157,12 @@ impl Grid {
         self.center();
     }
 
-    /// Counts the columns again after a change of the settings. A new start of the week moves the days in
-    /// view to begin on it; otherwise the first one stays where it is.
+    /// Keep the middle of the visible week when the leading days disappear or return.
     pub fn place_again(&mut self, settings: &Settings) {
+        if self.view == View::Week && self.weekends != settings.show_weekends {
+            self.place(settings, dates::add(self.focus(), 3));
+            return;
+        }
         let (first, offset, moved) = (
             self.date(self.shown),
             self.offset,
@@ -492,7 +496,7 @@ mod tests {
         let day = |text: &str| text.parse::<NaiveDate>().unwrap();
         assert_eq!(
             (whole.visible, whole.in_view()),
-            (7, (day("2026-11-16"), day("2026-11-23")))
+            (7, (day("2026-11-15"), day("2026-11-22")))
         );
         assert_eq!(whole.week_number(), 47);
         let short = grid("timeGridWeek", false, "2026-11-20");
