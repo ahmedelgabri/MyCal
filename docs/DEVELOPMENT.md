@@ -23,6 +23,15 @@ MAIN_VITE_GOOGLE_CLIENT_SECRET=
 
 `package.json` lists the scripts. `pnpm check` runs every check; its parts are the `check` script.
 
+## Channel parity
+
+Every change must reach Stable, Next and Alpha together. Reuse shared code. Check the other implementation even when the first two channels already work:
+
+- **Window:** Stable and Next use `src/renderer`. Match the same Storybook states and interactions in Alpha's Rune window (`experiments/rune/src`).
+- **Backend:** Stable uses `src/main`. Next and Alpha share `src-tauri`. Check the native bridge and tests on both sides.
+
+Test the result in each channel. For window changes run `pnpm test:storybook`, `pnpm test:e2e`, `pnpm test:e2e:tauri` and the [Rune window tests](../experiments/rune/README.md#run-it). Check the affected layouts against Storybook. Report any gaps and get explicit approval before leaving a channel out. [Release all three together](RELEASING.md).
+
 ## Things to know while developing
 
 - **A copy kept on purpose.** The copy check fails on a block that is in two places. Put the code in one place that both use. A copy kept on purpose goes between `jscpd:ignore-start` and `jscpd:ignore-end` comments, with the reason in the first one; `themes.css` and `motion.css` have the examples.

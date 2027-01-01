@@ -6,6 +6,8 @@ A build made on your Mac with `pnpm dist` carries the Google client from `.env.l
 
 **Pull requests.** CI checks branch pushes on Linux. Opening, reopening or updating a pull request also checks the proposed merge, including changes pushed to a fork. For app changes, the pull request runs the macOS tests and packages an ad hoc build without release secrets.
 
+**Release all three channels together.** Verify [channel parity](DEVELOPMENT.md#channel-parity) first. Bump Stable, [Next](#mycal-next) and [Alpha](#mycal-alpha) in the same push, including both Cargo lockfiles. Check all three workflows and published versions. Get explicit approval before releasing a subset.
+
 **Choose a release.** Increase `version` in `package.json` when you want to ship. Use a patch for fixes (`0.4.0` → `0.4.1`) or a minor version for new features (`0.4.0` → `0.5.0`). Use three numbers, without a prefix, build number or suffix. Do not create the tag yourself.
 
 **What CI publishes.** [CI](../.github/workflows/ci.yml) tests app changes even when the version stays the same. On each push to public upstream `main`, CI compares `package.json` with the latest published GitHub release. A higher version triggers macOS tests, signing, notarization and publication. For `0.4.0`, CI creates tag `v0.4.0`, publishes `MyCal-0.4.0-arm64.dmg`, `MyCal-arm64.zip` and `releases.json`, then updates Homebrew. The notes cover all changes since the previous release. If a release fails before publication, fix the cause and push to `main` without changing the version. Any push to `main`, even a documentation change, will try to publish the pending version. Once published, the same version cannot trigger another release.

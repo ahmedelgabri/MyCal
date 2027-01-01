@@ -11,7 +11,7 @@ MyCal is a personal project. [Problem reports and ideas](https://github.com/ahme
 Agree on the change in an issue before writing code.
 
 1. Set up the project as [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) says. You need a Mac with Apple Silicon, Nix and Xcode.
-2. Make the change, with tests for the behavior it changes. [Storybook](docs/DEVELOPMENT.md) is the source of truth for the UI. Define UI changes there first, update `Design/Mockup` in the same change and run `pnpm test:storybook`.
+2. Make and test the change in [all three channels](docs/DEVELOPMENT.md#channel-parity): Stable, Next and Alpha. [Storybook](docs/DEVELOPMENT.md) is the source of truth for the UI. Define UI changes there first, update `Design/Mockup` in the same change and run `pnpm test:storybook`.
 3. Run `nix develop --command pnpm check`. It must pass; its messages say how to fix what it finds. Run `pnpm test:e2e` too when the change touches the app.
 4. Write commit messages as [Conventional Commits](https://www.conventionalcommits.org) (`fix: …`, `feat: …`). The release notes are made from them.
 5. Open a pull request that names the issue.
