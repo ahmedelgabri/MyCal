@@ -129,6 +129,7 @@ pub struct State {
     pub rests_at: f64,
     /// The pointer is on the dot of the line of the present time.
     pub on_now: bool,
+    pub hovered_warning: Option<String>,
     /// A hidden sidebar that shows because the pointer reached the window's edge.
     pub peeking: bool,
     pub sync: SyncStatus,
@@ -232,6 +233,7 @@ impl State {
             row: Glide::default(),
             rests_at: 0.0,
             on_now: false,
+            hovered_warning: None,
             peeking: false,
             sync: SyncStatus {
                 state: SyncState::Ok,

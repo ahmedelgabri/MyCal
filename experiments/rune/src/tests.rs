@@ -766,6 +766,29 @@ fn an_account_goes_with_its_blocks_only_when_the_user_says_so() {
 }
 
 #[test]
+fn reconnect_stays_at_the_edge_when_account_actions_appear() {
+    let mut window = Window::before_the_lists();
+    let mut list = accounts();
+    list["errors"] = json!([{ "sourceId": "google:lena", "message": "Sign in again" }]);
+    window.answer("listAccounts", list);
+    let target = "Reconnect lena@studio.example";
+    let (x, y) = window.place(target).unwrap();
+    assert!(window.shows("lena@studio.example"));
+    window.rt.pointer_move(x, y);
+    window.draw();
+    assert_eq!(window.place(target), Some((x, y)));
+    let fold = "Hide the calendars of lena@studio.example";
+    assert!(window.place(fold).unwrap().0 + 22.0 <= x);
+    window.click(fold);
+    window.rt.pointer_move(0.0, 0.0);
+    window.draw();
+    assert!(window.shows("Show the calendars of lena@studio.example"));
+    assert_eq!(window.place(target), Some((x, y)));
+    window.click(target);
+    assert!(window.asks_for("reconnectAccount"));
+}
+
+#[test]
 fn an_icloud_account_that_is_signed_out_takes_a_new_password() {
     let mut window = Window::new(&json!([]));
     let height = window.rt.state.calendar_size().1;

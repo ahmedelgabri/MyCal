@@ -24,8 +24,8 @@ const FOUND: &str = "people-found";
 /// The size of the buttons on a heading, and the step from one to the next.
 const BUTTON: f32 = 22.0;
 const STEP: f32 = 24.0;
-/// The room they have beside a warning, which must not lie under them.
-const WARNED: f32 = 3.0 * STEP;
+const WARNING: f32 = 18.0;
+const WARNING_ROOM: f32 = 8.0 + WARNING + 2.0;
 
 /// The field for another person's calendar.
 pub struct People {
@@ -401,7 +401,7 @@ fn head_button(
 
 /// The mark of something wrong with an account or a calendar.
 fn warning(t: &Theme, message: &str) -> El {
-    el().size(18.0, 18.0)
+    el().size(WARNING, WARNING)
         .mr(2.0)
         .radius(9.0)
         .center()
@@ -455,26 +455,31 @@ fn account_group(
     } else {
         None
     };
-    let provider = account.provider.label();
-    let mut room = ROOM - 6.0 - 8.0 - css(wide(provider, t.font(11.0, 400.0)));
-    if folded {
-        room -= STEP;
-    }
-    if mark.is_some() {
-        room -= WARNED + 20.0;
-    }
-    let bold = t.font(12.0, 600.0);
-    let head = row()
-        .grow(1.0)
-        .pr(if folded { STEP } else { 0.0 })
-        .items_baseline()
-        .justify_between()
-        .child(cut_text(email, bold, t.text, room))
-        .child(words(t, provider, 11.0, 400.0, t.text_3));
+    let end = if mark.is_some() { WARNING_ROOM } else { 0.0 };
     let into = ids
         .iter()
         .find(|id| s.sources.find(id).is_some_and(|choice| choice.writable))
         .cloned();
+    let actions = if mark.is_some() && s.hovered_warning.as_deref() == Some(key) {
+        if into.is_some() {
+            3.0 * STEP
+        } else {
+            2.0 * STEP
+        }
+    } else if folded {
+        STEP
+    } else {
+        0.0
+    };
+    let provider = account.provider.label();
+    let room = ROOM - 6.0 - 8.0 - css(wide(provider, t.font(11.0, 400.0))) - end - actions;
+    let head = row()
+        .grow(1.0)
+        .pr(actions)
+        .items_baseline()
+        .justify_between()
+        .child(cut_text(email, t.font(12.0, 600.0), t.text, room))
+        .child(words(t, provider, 11.0, 400.0, t.text_3));
     let import = into.map(|id| {
         head_button(
             t,
@@ -484,7 +489,7 @@ fn account_group(
                 "Import events from a file",
                 format!("Import events into {email}"),
             ),
-            2.0 * STEP,
+            end + 2.0 * STEP,
             false,
             move |s, _| s.choose_import(Some(id.clone())),
         )
@@ -495,7 +500,7 @@ fn account_group(
         format!("remove-{key}"),
         &icons::CROSS,
         ("Remove account", format!("Remove {email}")),
-        STEP,
+        end + STEP,
         false,
         move |s, _| s.remove_account(&gone),
     );
@@ -513,12 +518,12 @@ fn account_group(
             &format!("{verb} calendars"),
             format!("{verb} the calendars of {email}"),
         ),
-        0.0,
+        end,
         folded,
         move |s, _| s.fold(&group),
     )
     .expanded(!folded);
-    let head = heading(t, mark.is_some())
+    let head = heading(t, key, mark.is_some())
         .child(head)
         .children(mark)
         .children(import)
@@ -535,17 +540,28 @@ fn account_group(
     )
 }
 
-/// The line over the calendars of an account or a link. Its buttons lie over its end and take no room.
-fn heading(t: &Theme, warned: bool) -> El {
-    row()
+/// Keep Reconnect at the edge. Only shorten the labels when the actions appear beside it.
+fn heading(t: &Theme, key: &str, warned: bool) -> El {
+    let line = row()
         .w(ROOM)
         .pl(6.0)
-        .pr(if warned { WARNED } else { 0.0 })
         .py(4.0)
         .radius(t.r_s)
         .items_center()
         .hover_group()
-        .hover(t.hover)
+        .hover(t.hover);
+    if !warned {
+        return line;
+    }
+    let key = key.to_owned();
+    line.gap(8.0)
+        .on_hover_change(move |s: &mut State, inside, _| {
+            if inside {
+                s.hovered_warning = Some(key.clone());
+            } else if s.hovered_warning.as_ref() == Some(&key) {
+                s.hovered_warning = None;
+            }
+        })
 }
 
 fn person(s: &State, t: &Theme, id: &str) -> El {
@@ -586,16 +602,21 @@ fn feed(s: &State, t: &Theme, id: &str) -> El {
         format!("remove-{id}"),
         &icons::CROSS,
         ("Remove calendar", format!("Remove {}", feed.title)),
-        0.0,
+        if wrong.is_some() { WARNING_ROOM } else { 0.0 },
         false,
         move |s, _| s.remove_feed(&gone),
     );
-    let host =
-        row()
-            .grow(1.0)
-            .min_w(0.0)
-            .child(words(t, feed.host.as_str(), 11.0, 400.0, t.text_3));
-    let head = heading(t, wrong.is_some())
+    let actions = if s.hovered_warning.as_deref() == Some(id) {
+        STEP
+    } else {
+        0.0
+    };
+    let host = row()
+        .grow(1.0)
+        .min_w(0.0)
+        .pr(actions)
+        .child(words(t, feed.host.as_str(), 11.0, 400.0, t.text_3).truncate());
+    let head = heading(t, id, wrong.is_some())
         .child(host)
         .children(wrong)
         .child(remove);
