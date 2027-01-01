@@ -138,7 +138,7 @@ pub fn results(
         if hit.group != group
             && let Some(name) = hit.group
         {
-            let name = words(t, name, 11.5, 400.0, t.text_3);
+            let name = words(t, name, 11.5, 400.0, t.text_2);
             lines.push(el().absolute(padding + 8.0, y + 8.0).child(name));
             y += head;
         }
