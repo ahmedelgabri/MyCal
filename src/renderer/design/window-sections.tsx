@@ -54,7 +54,7 @@ export function WindowWithEvent(): JSX.Element {
       <Frame>
         <Window.EventOpen />
       </Frame>
-      <StoryLinks stories={[Window.KitchenSink, Window.CreateEvent]} />
+      <StoryLinks stories={[Window.KitchenSink, Window.SundayWeekStart, Window.CreateEvent]} />
     </>
   )
 }

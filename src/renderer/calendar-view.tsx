@@ -147,7 +147,7 @@ export const CalendarView = memo(function CalendarView({ options, handle }: Prop
 
   // What was last reported as in view, to carry a date from one view to the next.
   const [reported] = useState(() => ({ start: opens, end: opens, current: opens }))
-  // A new week start moves the week in view to start on that day; other settings leave a pan alone.
+  // Realign the visible week around its current date, not the date when the view opened.
   if (shown.weekStart !== settings.weekStart) {
     setShown({ view, opens: reported.current, weekStart: settings.weekStart })
   }

@@ -19,7 +19,7 @@ import { useSecondaryDates } from '../secondary-dates'
 import { LOCAL_ZONE, type Settings } from '../settings'
 import { visibleColumns, type PanViewName } from '../views'
 import { layOutDay, SLOT_MINUTES, STEP_MINUTES } from './day-layout'
-import { columnOf, dateOf, DAY_MINUTES, dayAt, dayOf, dayText, isWeekendDay, weekOf } from './days'
+import { columnOf, dateOf, DAY_MINUTES, dayAt, dayOf, dayText, isWeekendDay, WEEK, weekOf } from './days'
 import { createGroups, inOrder, pieceOf, type Draft, type DrawnEvent } from './drawn'
 import { DayBar, TimedEvent } from './EventCard'
 import { BAR, cssVars, isTopCopy, partOf, type EventGridProps, type ShowMore } from './grid'
@@ -80,8 +80,9 @@ export function TimeGrid({
 }: Props): JSX.Element {
   const { showWeekends: weekends, dayCount, slotHeight, use24Hour, allDayCollapsed, zoneColumns, weekStart } = settings
   const visible = visibleColumns(view, weekends, dayCount)
-  /** The day a view opens on: a week view shows a whole week, from the week start in Settings. */
-  const firstDay = (date: Date): number => (view === 'timeGridWeek' ? weekOf(dayOf(date), weekStart) : dayOf(date))
+  // Shift the week boundary, not the result, so the leading day opens in its own visible week.
+  const firstWeekday = weekends ? (weekStart + WEEK - 1) % WEEK : weekStart
+  const firstDay = (date: Date): number => (view === 'timeGridWeek' ? weekOf(dayOf(date), firstWeekday) : dayOf(date))
 
   const scroller = useRef<HTMLDivElement>(null)
   const corner = useRef<HTMLDivElement>(null)
@@ -289,6 +290,13 @@ export function TimeGrid({
     at.panning = false
     // Only a change of view opens the grid anew; a change of Settings keeps the days in view.
   }, [view, opens])
+  useLayoutEffect(() => {
+    // Keep the middle of the visible week when the leading days disappear or return.
+    if (view === 'timeGridWeek') {
+      at.day = weekOf(at.day + Math.floor(WEEK / 2), firstWeekday)
+      at.offset = 0
+    }
+  }, [weekends])
   useLayoutEffect(() => {
     place()
   }, [view, opens, visible, weekends, around])

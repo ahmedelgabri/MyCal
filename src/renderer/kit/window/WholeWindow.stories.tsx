@@ -232,6 +232,19 @@ export const SidebarPeeking: Story = {
   render: (): JSX.Element => <MockupWindow bare peek size={{ height: 600 }} />,
 }
 
+const highlightedDays = (root: HTMLElement): number[] =>
+  Array.from(root.querySelectorAll('.mini-day.is-in-range'), (day) => Number(day.textContent))
+
+/** A Sunday start puts Saturday on the left and Friday on the right. */
+export const SundayWeekStart: Story = {
+  render: (): JSX.Element => <MockupWindow setup={{ ...MOCKUP_WEEK, settings: { weekStart: 0 } }} />,
+  ...withSteps((root) =>
+    Effect.tryPromise(async () => {
+      await waitFor(async () => expect(highlightedDays(root)).toEqual([14, 15, 16, 17, 18, 19, 20]))
+    }),
+  ),
+}
+
 export const WorkWeek: Story = {
   render: (): JSX.Element => (
     <MockupWindow setup={{ ...MOCKUP_WEEK, settings: { showWeekends: false, use24Hour: false } }} />
@@ -290,6 +303,9 @@ function secondaryWindow(
     ),
     ...withSteps((root) =>
       Effect.tryPromise(async () => {
+        if (view === 'timeGridWeek') {
+          await waitFor(async () => expect(highlightedDays(root)).toEqual([15, 16, 17, 18, 19, 20, 21]))
+        }
         const expected = hijriLanguage === 'ar' ? /[٠-٩]/u : /[0-9]/u
         await Promise.all(
           ['.title', '.mini', '#calendar'].map(async (section) =>

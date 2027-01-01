@@ -67,7 +67,7 @@ export function Mockup(): JSX.Element {
         {about && <Note>{about}</Note>}
         <Section
           title="The window, with an event open"
-          lead="The sky behind the logo follows the hour: stars at night, a low warm sun at dawn and in the evening, pale blue at midday. Pick an hour in the toolbar to see a day pass. The grid keeps a neutral ground so calendar colors stay readable."
+          lead="Week view puts the configured first day in the second column. With Monday selected, Sunday and Saturday frame the working week. Pick an hour in the toolbar to see the sky change behind the logo."
         >
           <WindowWithEvent />
         </Section>

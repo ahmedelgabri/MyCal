@@ -3,7 +3,7 @@ import type { Atom } from 'effect/reactivity'
 import { memo, useState, type JSX } from 'react'
 
 import { addDays, startOfDay, startOfWeek } from './dates'
-import { dayOf } from './grid/days'
+import { dayOf, WEEK } from './grid/days'
 import { MiniMonth as MiniMonthView } from './kit/window/MiniMonth'
 import { keptAtom, registry } from './registry'
 import { useSecondaryDates } from './secondary-dates'
@@ -69,6 +69,7 @@ export function MonthOverview({
     : picked.getFullYear() === month.getFullYear() && picked.getMonth() === month.getMonth()
   const date = visible ? picked : month
   const enabled = all.secondaryCalendar !== 'none'
+  const fullWeek = highlighted !== null && dayOf(highlighted.end) - dayOf(highlighted.start) === WEEK
   const start = startOfWeek(date, weekStart)
   const secondary = useSecondaryDates(all, date)(dayOf(date))
   const pick = (day: Date): void => {
@@ -79,7 +80,7 @@ export function MonthOverview({
     <MiniMonthView
       month={enabled ? date : month}
       secondary={secondary}
-      highlighted={enabled ? { start, end: addDays(start, 7) } : highlighted}
+      highlighted={enabled && !fullWeek ? { start, end: addDays(start, WEEK) } : highlighted}
       weekStart={weekStart}
       showWeekNumbers={showWeekNumbers}
       onMonth={onMonth}

@@ -98,7 +98,7 @@ test('remembers settings after a reload', async ({ app, page, google }) => {
   await expect(calendarEvents(page, 'Skipped review')).toBeVisible()
 })
 
-test('moves the week in view to a new first day, and keeps it in the next view', async ({ app, page }) => {
+test('opens Week one day before the configured start and carries the visible date into Day', async ({ app, page }) => {
   await signIn(page)
   const firstInView = async (): Promise<string | null> =>
     page.locator('.nt-day-header').evaluateAll((all: HTMLElement[]) => {
@@ -111,17 +111,32 @@ test('moves the week in view to a new first day, and keeps it in the next view',
     await (await settingsAt(page, 'Calendar')).getByRole('radio', { name: weekday, exact: true }).click()
     await page.keyboard.press('Escape')
   }
+  const toggleWeekends = async (): Promise<void> => {
+    await openSettings(app)
+    await (await settingsAt(page, 'Calendar')).getByRole('switch', { name: 'Show weekends' }).click()
+    await page.keyboard.press('Escape')
+  }
   await startWeekOn('Monday')
   // Two weeks ahead, since a view with today in it opens the next one on today.
   await page.locator('#next').click()
   await page.locator('#next').click()
-  const monday = 14 - ((new Date().getDay() + 6) % 7)
-  await expect.poll(firstInView).toBe(day(monday))
+  const sunday = 14 - new Date().getDay()
+  await expect.poll(firstInView).toBe(day(sunday))
+  await startWeekOn('Sunday')
+  await expect.poll(firstInView).toBe(day(sunday - 1))
   await startWeekOn('Saturday')
-  await expect.poll(firstInView).toBe(day(monday - 2))
+  const friday = sunday - 2
+  await expect.poll(firstInView).toBe(day(friday))
+
+  await toggleWeekends()
+  await expect.poll(firstInView).toBe(day(sunday + 1))
+  await page.locator('#next').click()
+  await expect.poll(firstInView).toBe(day(sunday + 8))
+  await toggleWeekends()
+  await expect.poll(firstInView).toBe(day(friday + 7))
   await page.keyboard.press('d')
   await expect(page.locator('#view')).toHaveText('Day')
-  await expect.poll(firstInView).toBe(day(monday - 2))
+  await expect.poll(firstInView).toBe(day(friday + 7))
 })
 
 test('lists what MyCal reads under Accounts, signs an account out from there, and names the Google project', async ({
