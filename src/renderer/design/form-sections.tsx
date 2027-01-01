@@ -4,13 +4,15 @@ import { useRef } from 'react'
 import type { JSX, ReactNode } from 'react'
 
 import { useScoped } from '../dom-effects'
+import * as FlowStories from '../kit/forms/account-flow/AccountFlow.stories'
 import * as FormsStories from '../kit/forms/Forms.stories'
 import type { Steps } from '../kit/overlay-story'
 import * as OverlaysStories from '../kit/Overlays.stories'
 import * as PickersStories from '../kit/Pickers.stories'
 import * as WindowStories from '../kit/window/Window.stories'
-import { Backdrop, Figure, Note } from './page'
+import { Backdrop, Figure, Note, StoryLinks } from './page'
 
+const Flow = composeStories(FlowStories)
 const Forms = composeStories(FormsStories)
 const Overlays = composeStories(OverlaysStories)
 const Pickers = composeStories(PickersStories)
@@ -94,7 +96,7 @@ export function EveryForm(): JSX.Element {
         </Figure>
         <Figure
           name="A repeat of your own"
-          caption="The extra rows hang under the Repeat list, so it is clear they belong to it. With months, the On row is a list: “On day 23” or “On the fourth Monday”. Ends can be Never, On a date, or After a number of times. The sentence at the bottom is new."
+          caption="The extra rows hang under the Repeat list, so it is clear they belong to it. With months, the On row is a list: “On day 23” or “On the fourth Monday”. Ends can be Never, On a date, or After a number of times. The sentence at the bottom summarizes the rule."
         >
           <Stills>
             <Forms.RepeatOfYourOwn />
@@ -110,7 +112,7 @@ export function EveryForm(): JSX.Element {
         </Figure>
         <Figure
           name="Focus time"
-          caption="As out of office, with one more switch. With Decline set to Nothing, the message row goes away. That is new: today the row is always shown."
+          caption="As out of office, with one more switch. With Decline set to Nothing, the message row goes away. The message returns when meetings are declined."
         >
           <Stills steps={stepsOf(Forms.FocusTime)}>
             <Forms.FocusTime />
@@ -144,10 +146,10 @@ export function EveryForm(): JSX.Element {
         </Figure>
         <Figure
           name="A calendar from a link"
-          caption="Forms with one or two text fields put a word above each field, not an icon in front."
+          caption="Check the link before choosing the name and color. The calendar is read-only."
         >
-          <Stills>
-            <Overlays.Form />
+          <Stills className="py-5 [zoom:0.68]">
+            <Flow.PasteLink />
           </Stills>
         </Figure>
         <Figure
@@ -165,7 +167,7 @@ export function EveryForm(): JSX.Element {
         </Figure>
         <Figure
           name="One field"
-          caption="The places that ask for one piece of text use the same small form. The note has room for more than one line; the two names are one line. The reply could say “Send” on its button, because that is what it does; today all three say “Save”."
+          caption="The places that ask for one piece of text use the same small form. The note has room for more than one line; the two names are one line. All three use “Save”."
         >
           <div className="grid gap-3">
             <Stills>
@@ -181,7 +183,7 @@ export function EveryForm(): JSX.Element {
         </Figure>
         <Figure
           name="Questions"
-          caption="The four kinds of question MyCal asks. Only an action that removes something has the red button. The gray second line under each heading is new."
+          caption="Google can send mail or stay silent. iCloud controls its own notifications. A destructive action is red."
         >
           <div className="grid gap-3">
             <Stills>
@@ -189,6 +191,9 @@ export function EveryForm(): JSX.Element {
             </Stills>
             <Stills>
               <Forms.EmailTheGuests />
+            </Stills>
+            <Stills>
+              <Forms.ICloudGuestChange />
             </Stills>
             <Stills>
               <Forms.Discard />
@@ -199,6 +204,23 @@ export function EveryForm(): JSX.Element {
           </div>
         </Figure>
       </Grid>
+      <Grid>
+        <Stills>
+          <Forms.ManyBlockDeletes />
+        </Stills>
+        <Stills>
+          <Forms.BlocksOfARemovedAccount />
+        </Stills>
+      </Grid>
+      <StoryLinks
+        stories={[
+          Forms.ICloudGuests,
+          Forms.ICloudRepeatRestriction,
+          Forms.PlacesAndRooms,
+          Forms.BlockChanges,
+          Forms.BlockOnMany,
+        ]}
+      />
       <Note>
         Drawn in other sections: the Google connection form and the color, guest and time zone pickers (Banners, pickers
         and the Google setup), every Settings control (Settings), and the forms of the first run (Welcome).
@@ -209,9 +231,12 @@ export function EveryForm(): JSX.Element {
 
 export function SettingsPicture(): JSX.Element {
   return (
-    <Stills className="py-11">
-      <Forms.AllSettings />
-    </Stills>
+    <>
+      <Stills className="py-11">
+        <Forms.AllSettings />
+      </Stills>
+      <StoryLinks stories={[Forms.NoAccounts, Forms.AccountErrors, Forms.HomebrewInstall]} />
+    </>
   )
 }
 
@@ -248,6 +273,12 @@ export function SmallParts(): JSX.Element {
       <Stills>
         <Overlays.MenuAtAPoint />
       </Stills>
+      <Stills>
+        <Overlays.MutedCalendarMenu />
+      </Stills>
+      <Stills>
+        <Overlays.WorkingLocationMenu />
+      </Stills>
       <div className="grid gap-3">
         <Stills>
           <Forms.DeleteRecurringEvent />
@@ -255,6 +286,15 @@ export function SmallParts(): JSX.Element {
         <Stills>
           <Overlays.Message />
         </Stills>
+        <StoryLinks
+          stories={[
+            Overlays.DefaultCalendarMenu,
+            Overlays.FeedMenu,
+            Overlays.EmptyTimeMenu,
+            Overlays.LocalZoneMenu,
+            Overlays.OtherZoneMenu,
+          ]}
+        />
       </div>
     </Grid>
   )

@@ -2,14 +2,15 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { JSX } from 'react'
 
 import type { ContextMenuItem } from '../../shared/types'
+import { calendarMenu, emptyTimeMenu, eventMenu, workingLocationMenu, zoneMenu } from '../menu-items'
 import { Button } from './Button'
 import { Dialog, DialogActions } from './Dialog'
-import { TextField } from './Field'
 import { Link } from './Link'
 import { Menu } from './Menu'
-import { Banner, Toast, ToastButton } from './Notice'
+import { SignedOutNotice, Toast, ToastButton } from './Notice'
 import { Popover } from './Popover'
 import { UpdateNotice } from './UpdateNotice'
+import { LAUNCH } from './window/story-data'
 import { UPDATE } from './window/story-data'
 
 const meta = { title: 'Overlays', parameters: { layout: 'fullscreen' } } satisfies Meta
@@ -21,27 +22,12 @@ const nothing = (): undefined => undefined
 const LONG =
   'https://meet.example/a-very-long-link-with-no-space-in-it-that-is-wider-than-any-dialog-or-popover-in-the-app'
 
-const EVENT_MENU: ContextMenuItem[] = [
-  { id: 'edit', label: 'Edit…', icon: 'edit' },
-  { id: 'duplicate', label: 'Duplicate', icon: 'duplicate' },
-  {
-    id: 'move',
-    label: 'Change calendar',
-    icon: 'calendar',
-    submenu: [
-      { id: 'team', label: 'Team offsites' },
-      { id: 'home', label: 'Home' },
-    ],
-  },
-  { id: 'block', label: 'Block on…', icon: 'calendar', enabled: false },
-  { separator: true },
-  { heading: true, label: 'Going?' },
-  { id: 'yes', label: 'Yes', checked: true },
-  { id: 'maybe', label: 'Maybe' },
-  { id: 'no', label: 'No' },
-  { separator: true },
-  { id: 'delete', label: 'Delete', icon: 'trash', danger: true, keys: '⌫' },
-]
+function menu(items: ContextMenuItem[]): Story {
+  return { render: (): JSX.Element => <Menu items={items} at={{ x: 40, y: 40 }} onClose={nothing} /> }
+}
+
+const CALENDAR = { visible: true, writable: true, isDefault: false, muted: false, inMenuBar: true, canRename: false }
+const DESTINATION = { sourceId: 'google:lena/offsites', title: 'Team offsites', color: '#1e8e5a' }
 
 export const Question: Story = {
   render: (): JSX.Element => (
@@ -49,25 +35,6 @@ export const Question: Story = {
       <DialogActions>
         <Button>Cancel</Button>
         <Button look="danger">Delete</Button>
-      </DialogActions>
-    </Dialog>
-  ),
-}
-
-export const Form: Story = {
-  render: (): JSX.Element => (
-    <Dialog
-      title="Add a calendar from a link"
-      description="For a calendar that somebody publishes: holidays, a team, a school. MyCal can show it but not change it."
-      width="form"
-      keepOnClickOutside
-      onClose={nothing}
-    >
-      <TextField aria-label="Link" placeholder="https://… or webcal://…" />
-      <TextField aria-label="Name" placeholder="The calendar's own name" />
-      <DialogActions>
-        <Button>Cancel</Button>
-        <Button look="primary">Add</Button>
       </DialogActions>
     </Dialog>
   ),
@@ -95,9 +62,21 @@ export const EventDetails: Story = {
   ),
 }
 
-export const MenuAtAPoint: Story = {
-  render: (): JSX.Element => <Menu items={EVENT_MENU} at={{ x: 40, y: 40 }} onClose={nothing} />,
-}
+export const MenuAtAPoint = menu(
+  eventMenu(LAUNCH, {
+    canDuplicate: true,
+    moveTargets: [DESTINATION],
+    blockTargets: [DESTINATION],
+    deleteKey: '⌫',
+  }),
+)
+export const DefaultCalendarMenu = menu(calendarMenu({ ...CALENDAR, isDefault: true }))
+export const MutedCalendarMenu = menu(calendarMenu({ ...CALENDAR, muted: true, inMenuBar: false }))
+export const FeedMenu = menu(calendarMenu({ ...CALENDAR, writable: false, canRename: true }))
+export const WorkingLocationMenu = menu(workingLocationMenu('home'))
+export const EmptyTimeMenu = menu(emptyTimeMenu())
+export const LocalZoneMenu = menu(zoneMenu('local'))
+export const OtherZoneMenu = menu(zoneMenu('America/Los_Angeles'))
 
 export const Message: Story = {
   render: (): JSX.Element => <Toast action={<ToastButton>Undo</ToastButton>}>Deleted “Design review”</Toast>,
@@ -107,10 +86,8 @@ export const Banners: Story = {
   render: (): JSX.Element => (
     <>
       <UpdateNotice update={UPDATE} onRestart={nothing} onDismiss={nothing} />
-      <Banner urgent actions={<Button size="s">Sign in again</Button>}>
-        <strong>lena@studio.example is signed out.</strong> Its events may be out of date, and changes wait until you
-        sign in.
-      </Banner>
+      <SignedOutNotice account={{ provider: 'google', email: 'lena@studio.example' }} onSignIn={nothing} />
+      <SignedOutNotice account={{ provider: 'icloud', email: 'lena@example.test' }} onSignIn={nothing} />
     </>
   ),
 }

@@ -70,12 +70,7 @@ const WEEK: PaletteItem[] = [
   { icon: 'gear', id: 'shortcut', label: 'Shortcut for Week view', group: 'Settings', note: 'W · In Settings' },
 ]
 
-function SettingsFound(): JSX.Element {
-  const [query, setQuery] = useState('week')
-  return <CommandPalette query={query} onQuery={setQuery} items={WEEK} onPick={nothing} onClose={nothing} />
-}
-
-export const Settings: Story = { render: (): JSX.Element => <SettingsFound /> }
+export const Settings: Story = { render: (): JSX.Element => <SettingValues /> }
 
 const WEEK_STARTS: PaletteItem[] = [
   { id: 'saturday', label: 'Saturday', group: 'Week starts on' },
@@ -83,20 +78,51 @@ const WEEK_STARTS: PaletteItem[] = [
   { id: 'monday', label: 'Monday', group: 'Week starts on', checked: true },
 ]
 
-function SettingValues(): JSX.Element {
-  const [query, setQuery] = useState('')
+function SettingValues({ open = false }: { open?: boolean }): JSX.Element {
+  const [values, setValues] = useState(open)
+  const [query, setQuery] = useState(open ? '' : 'week')
+  const [first, setFirst] = useState('Monday')
+  const [weekends, setWeekends] = useState(true)
+  const [numbers, setNumbers] = useState(false)
+  const back = (): void => {
+    setValues(false)
+    setQuery('week')
+  }
+  const notes: Record<string, string> = {
+    weekStart: first,
+    showWeekends: weekends ? 'On' : 'Off',
+    showWeekNumbers: numbers ? 'On' : 'Off',
+  }
+  const items = values
+    ? WEEK_STARTS.map((item) => ({ ...item, checked: item.label === first }))
+    : WEEK.map((item) => ({ ...item, note: notes[item.id] ?? item.note }))
   return (
     <CommandPalette
       query={query}
       onQuery={setQuery}
-      items={WEEK_STARTS}
-      onPick={nothing}
+      items={items.filter((item) => item.label.toLowerCase().includes(query.toLowerCase()))}
+      onPick={(item) => {
+        if (values) {
+          setFirst(item.label)
+          back()
+          return
+        }
+        if (item.id === 'weekStart') {
+          setValues(true)
+          setQuery('')
+        }
+        if (item.id === 'showWeekends') setWeekends(!weekends)
+        if (item.id === 'showWeekNumbers') setNumbers(!numbers)
+      }}
       onClose={nothing}
-      step="Week starts on"
-      onBack={nothing}
+      step={values ? 'Week starts on' : undefined}
+      onBack={back}
     />
   )
 }
 
 /** A setting with values, picked: its values, the one it has now ticked and marked. */
-export const SettingValuesStep: Story = { name: 'A setting’s values', render: (): JSX.Element => <SettingValues /> }
+export const SettingValuesStep: Story = {
+  name: 'A setting’s values',
+  render: (): JSX.Element => <SettingValues open />,
+}

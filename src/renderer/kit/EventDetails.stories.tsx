@@ -1,11 +1,13 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { Effect } from 'effect'
 import type { JSX } from 'react'
+import { expect, within } from 'storybook/test'
 
 import type { CalendarEvent } from '../../shared/types'
+import { detailActions } from '../menu-items'
 import { EventDetails } from './EventDetails'
 import type { DetailsOptions } from './EventDetails'
-import { DETAILS_ACTIONS } from './window/story-window'
+import { withSteps } from './overlay-story'
 
 const meta = { title: 'Overlays/Event details', parameters: { layout: 'fullscreen' } } satisfies Meta
 export default meta
@@ -15,9 +17,13 @@ const nothing = (): undefined => undefined
 const ANCHOR = new DOMRect(20, 20, 140, 60)
 
 const OPTIONS: DetailsOptions = {
-  describeSource: () => ({ calendar: 'Work', account: 'lena@studio.example', color: '#3b78e7' }),
+  describeSource: (id) => ({
+    calendar: id === 'icloud:home' ? 'Home' : 'Work',
+    account: 'lena@studio.example',
+    color: '#3b78e7',
+  }),
   use24Hour: () => true,
-  actions: () => DETAILS_ACTIONS,
+  actions: (event) => detailActions(event, { edit: nothing, remove: nothing, unblock: nothing, block: nothing }),
   onReply: nothing,
   copy: () => Effect.void,
 }
@@ -37,6 +43,45 @@ const EVENT: CalendarEvent = {
 export const Plain: Story = {
   render: (): JSX.Element => <EventDetails event={EVENT} anchor={ANCHOR} options={OPTIONS} onClose={nothing} />,
 }
+
+function details(event: CalendarEvent): Story {
+  return {
+    render: (): JSX.Element => <EventDetails event={event} anchor={ANCHOR} options={OPTIONS} onClose={nothing} />,
+  }
+}
+
+const BLOCK = {
+  ...EVENT,
+  sourceId: 'icloud:home',
+  title: 'Busy',
+  editable: false,
+  blockOf: { sourceId: EVENT.sourceId, id: EVENT.id },
+}
+
+export const BlockedOn = details({
+  ...EVENT,
+  blocks: [{ sourceId: BLOCK.sourceId, id: 'busy', mode: 'busy', stopped: 'failing' }],
+})
+export const FollowingBlock: Story = {
+  ...details(BLOCK),
+  ...withSteps((root) =>
+    Effect.tryPromise(async () => {
+      const body = within(root)
+      await expect(body.getByRole('button', { name: 'Remove block' })).toBeInTheDocument()
+      await expect(body.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument()
+    }),
+  ),
+}
+export const ChangedBlock = details({ ...BLOCK, editable: true, blockStopped: 'changed' })
+export const RetryBlock = details({ ...BLOCK, blockStopped: 'failing' })
+export const PendingWrite = details({ ...EVENT, pending: true })
+export const RoomReplies = details({
+  ...EVENT,
+  rooms: [
+    { email: 'studio@studio.example', name: 'Studio B', response: 'declined' },
+    { email: 'sunroom@studio.example', name: 'Sunroom', response: 'pending' },
+  ],
+})
 
 /** An invitation with a call, a place, guests and a link to open it in Google Calendar. */
 export const Invitation: Story = {

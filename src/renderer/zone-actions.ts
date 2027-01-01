@@ -3,12 +3,13 @@ import { Effect } from 'effect'
 import { promptText, openZonePicker } from './Dialogs'
 import type { ViewHandlers } from './grid/HourAxis'
 import { showMenu } from './Menu'
+import { zoneMenu } from './menu-items'
 import type { SettingsStore } from './settings'
-import { LOCAL_ZONE, zoneOf } from './settings'
+import { zoneOf } from './settings'
 import { addZoneColumn, moveZoneColumn, removeZoneColumn } from './zone-columns'
 
 /** The time zone corner's actions, kept in Settings. */
-export function zoneHandlers(settings: SettingsStore): Omit<ViewHandlers, 'toggleAllDay'> {
+export function zoneHandlers(settings: Pick<SettingsStore, 'get' | 'update'>): Omit<ViewHandlers, 'toggleAllDay'> {
   const columns = (): ReturnType<SettingsStore['get']>['zoneColumns'] => settings.get().zoneColumns
   return {
     addZone: (anchor) =>
@@ -26,10 +27,7 @@ export function zoneHandlers(settings: SettingsStore): Omit<ViewHandlers, 'toggl
       Effect.gen(function* () {
         const column = columns()[index]
         if (!column) return
-        const choice = yield* showMenu([
-          { id: 'rename', label: 'Rename…' },
-          { id: 'remove', label: 'Remove', enabled: column.zone !== LOCAL_ZONE },
-        ])
+        const choice = yield* showMenu(zoneMenu(column.zone))
         if (choice === 'remove') settings.update({ zoneColumns: removeZoneColumn(columns(), index) })
         if (choice !== 'rename') return
         const label = yield* promptText(`Name for ${zoneOf(column).replaceAll('_', ' ')}`, 'Name', column.label)

@@ -20,10 +20,12 @@ import { createContextMenus } from './context-menus'
 import { addDays, clearDateFormats, startOfDay } from './dates'
 import { askAboutBlocks, openColorPicker, promptText, openImportDialog, openICloudSetup } from './Dialogs'
 import { listen, nextFrame, promised, reported, run } from './dom-effects'
-import { canDelete, isChangedBlock, localDate, slotStart } from './editing'
+import { localDate, slotStart } from './editing'
 import { createEventActions } from './event-actions'
 import { createEventPopover, type PopoverAction } from './EventPopover'
+import { GUEST_DRAG_MESSAGE } from './kit/Notice'
 import { CHECKING } from './kit/UpdateNotice'
+import { detailActions } from './menu-items'
 import { createMiniMonthState } from './MiniMonth'
 import { createPendingDelete } from './pending-delete'
 import { keptAtom, registry } from './registry'
@@ -187,29 +189,13 @@ const popover = createEventPopover({
     run(actions.respond(event, reply, askNote))
   },
   copy: calendar.copyText,
-  actions: (event) => {
-    // Until the account has it, an event cannot be changed again.
-    if (event.pending === true) return []
-    const unblock: PopoverAction = {
-      id: 'remove-block',
-      label: 'Remove block',
-      run: () => {
-        run(actions.removeBlock(event))
-      },
-    }
-    // A block that was changed elsewhere is no longer MyCal's to remove: it goes as any event does.
-    if (event.blockOf && !isChangedBlock(event)) return [unblock]
-    if (event.blockOf) {
-      return canDelete(event) ? [{ id: 'delete', label: 'Delete', run: () => run(actions.remove(event)) }] : []
-    }
-    const buttons: PopoverAction[] = [
-      ...(event.editable ? [{ id: 'edit' as const, label: 'Edit', run: () => run(actions.edit(event)) }] : []),
-      ...(canDelete(event) ? [{ id: 'delete' as const, label: 'Delete', run: () => run(actions.remove(event)) }] : []),
-    ]
-    const block = blockAction(event)
-    if (block) buttons.push(block)
-    return buttons
-  },
+  actions: (event) =>
+    detailActions(event, {
+      edit: () => run(actions.edit(event)),
+      remove: () => run(actions.remove(event)),
+      unblock: () => run(actions.removeBlock(event)),
+      block: blockAction(event)?.run,
+    }),
 })
 
 const actions = createEventActions({
@@ -377,7 +363,7 @@ const calendarOptions: ComponentProps<typeof CalendarView>['options'] = {
   settings: settings.state,
   openEvent: popover.openEvent,
   onGuestDrag: () => {
-    toast('To move this event for everyone, open it in Google Calendar.')
+    toast(GUEST_DRAG_MESSAGE)
   },
   onEventClick: (event, anchor) => {
     // A working location is changed from a short menu rather than read in a popover.

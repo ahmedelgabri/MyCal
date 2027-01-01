@@ -79,6 +79,24 @@ export function Frame({ className, children }: { className?: string; children: R
   )
 }
 
+export function StoryLinks({ stories }: { stories: { id: string; storyName: string }[] }): JSX.Element {
+  return (
+    <nav aria-label="Related stories" className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-sm">
+      {stories.map(({ id, storyName }) => (
+        <a
+          key={id}
+          href={`./?path=/story/${id}`}
+          target="_blank"
+          rel="noreferrer"
+          className="text-(--mc-accent) underline underline-offset-2"
+        >
+          {storyName.replaceAll(/([a-z])([A-Z])/gu, '$1 $2').replace('ICloud', 'iCloud')}
+        </a>
+      ))}
+    </nav>
+  )
+}
+
 /** A line of words between the pictures, such as where else something is drawn. */
 export function Note({ children }: { children: ReactNode }): JSX.Element {
   return (

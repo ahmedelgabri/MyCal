@@ -2,8 +2,7 @@ import { useAtomValue } from '@effect/atom-react'
 import type { JSX } from 'react'
 
 import type { AccountWithCalendars } from '../shared/types'
-import { Button } from './kit/Button'
-import { Banner } from './kit/Notice'
+import { SignedOutNotice } from './kit/Notice'
 import { accountsAnswer } from './sources'
 
 /**
@@ -20,25 +19,7 @@ export function SignedOutBanner({
   return (
     <>
       {signedOut.map((account) => (
-        <Banner
-          key={account.id}
-          urgent
-          actions={
-            <Button
-              size="s"
-              onClick={() => {
-                onSignIn(account)
-              }}
-            >
-              Sign in again
-            </Button>
-          }
-        >
-          <strong>{account.email} is signed out.</strong>{' '}
-          {account.provider === 'icloud'
-            ? 'Its events may be out of date. Reconnect to make changes.'
-            : 'Its events may be out of date, and changes wait until you sign in.'}
-        </Banner>
+        <SignedOutNotice key={account.id} account={account} onSignIn={() => onSignIn(account)} />
       ))}
     </>
   )

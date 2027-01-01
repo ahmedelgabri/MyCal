@@ -1,7 +1,11 @@
 import type { ButtonHTMLAttributes, JSX, ReactNode } from 'react'
 
+import type { Account } from '../../shared/types'
+import { Button } from './Button'
 import { cn } from './cn'
 import { useStage } from './Stage'
+
+export const GUEST_DRAG_MESSAGE = 'To move this event for everyone, open it in Google Calendar.'
 
 /** A short message at the bottom of the window that goes by itself. The caller decides when. */
 export function Toast({
@@ -49,6 +53,30 @@ export function ToastButton(props: ButtonHTMLAttributes<HTMLButtonElement>): JSX
 }
 
 /** One line above the calendar that stays until its cause is gone, with what the user can do about it. */
+export function SignedOutNotice({
+  account,
+  onSignIn,
+}: {
+  account: Pick<Account, 'email' | 'provider'>
+  onSignIn: () => void
+}): JSX.Element {
+  return (
+    <Banner
+      urgent
+      actions={
+        <Button size="s" onClick={onSignIn}>
+          Sign in again
+        </Button>
+      }
+    >
+      <strong>{account.email} is signed out.</strong>{' '}
+      {account.provider === 'icloud'
+        ? 'Its events may be out of date. Reconnect to make changes.'
+        : 'Its events may be out of date, and changes wait until you sign in.'}
+    </Banner>
+  )
+}
+
 export function Banner({
   id,
   children,

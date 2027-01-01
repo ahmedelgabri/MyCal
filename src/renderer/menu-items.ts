@@ -2,6 +2,8 @@ import { meetingLink } from '../shared/meeting'
 import { canReplyTo, isICloudSource } from '../shared/sources'
 import type { CalendarChoice, CalendarEvent, ContextMenuItem, InviteReply, WorkingLocation } from '../shared/types'
 import { canDelete, isChangedBlock } from './editing'
+import type { PopoverAction } from './kit/EventDetails'
+import { LOCAL_ZONE } from './settings'
 
 const SEPARATOR: ContextMenuItem = { separator: true }
 
@@ -18,6 +20,33 @@ function tidy(items: ContextMenuItem[]): ContextMenuItem[] {
     const previous = all[i - 1]
     return i > 0 && i < all.length - 1 && previous !== undefined && !('separator' in previous)
   })
+}
+
+export function zoneMenu(zone: string): ContextMenuItem[] {
+  return [
+    { id: 'rename', label: 'Rename…' },
+    { id: 'remove', label: 'Remove', enabled: zone !== LOCAL_ZONE },
+  ]
+}
+
+export function detailActions(
+  event: CalendarEvent,
+  actions: {
+    edit: () => void
+    remove: () => void
+    unblock: () => void
+    block: (() => void) | undefined
+  },
+): PopoverAction[] {
+  if (event.pending === true) return []
+  if (event.blockOf && !isChangedBlock(event)) {
+    return [{ id: 'remove-block', label: 'Remove block', run: actions.unblock }]
+  }
+  const buttons: PopoverAction[] = []
+  if (!event.blockOf && event.editable) buttons.push({ id: 'edit', label: 'Edit', run: actions.edit })
+  if (canDelete(event)) buttons.push({ id: 'delete', label: 'Delete', run: actions.remove })
+  if (!event.blockOf && actions.block) buttons.push({ id: 'block', label: 'Block on…', run: actions.block })
+  return buttons
 }
 
 export interface EventMenuContext {
