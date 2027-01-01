@@ -156,6 +156,10 @@ impl Window {
         let place = self.place(what);
         let (x, y) =
             place.unwrap_or_else(|| panic!("the window has no {what}: {:?}", self.texts()));
+        self.click_at(x, y);
+    }
+
+    fn click_at(&mut self, x: f32, y: f32) {
         self.rt.pointer_move(x, y);
         self.rt.pointer_down(x, y);
         self.rt.frame(FRAME);
@@ -1445,6 +1449,45 @@ impl Window {
         days.sort();
         days.iter().map(ToString::to_string).collect()
     }
+}
+
+#[test]
+fn every_day_in_year_opens_from_its_secondary_number() {
+    let mut window = Window::new(&json!([]));
+    window.rt.update(|s, _| {
+        s.change_settings(|settings| {
+            settings.secondary_calendar = crate::secondary::Calendar::UmmAlQura;
+            settings.hijri_language = crate::secondary::Language::Arabic;
+        })
+    });
+    window.write("y");
+    assert!(window.shows("١٤٤٧ هـ – ١٤٤٨ هـ"));
+    assert!(window.shows("جمادى الأولى – جمادى الآخرة"));
+    let days = window
+        .rt
+        .elements()
+        .into_iter()
+        .filter(|e| {
+            e.key
+                .as_deref()
+                .is_some_and(|key| key.starts_with("open-day-"))
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(days.len(), 365);
+    assert!(days.iter().all(|e| e.rect[3] >= 36.0));
+    let (x, y) = window.place("open-day-2026-11-11").unwrap();
+    let next = window.place("open-day-2026-11-18").unwrap();
+    assert!(next.1 - y >= 46.0);
+    let y = y + 11.0;
+    assert!(window.rt.elements().iter().any(|e| {
+        let [left, top, width, height] = e.rect;
+        e.text.as_deref() == Some("١")
+            && (left..left + width).contains(&x)
+            && (top..top + height).contains(&y)
+    }));
+    window.click_at(x, y);
+    assert_eq!(window.rt.state.grid.view, View::Day);
+    assert_eq!(window.first_day(), "2026-11-11");
 }
 
 #[test]

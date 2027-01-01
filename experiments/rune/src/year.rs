@@ -11,18 +11,20 @@ use crate::grid::View;
 use crate::kit::pressable;
 use crate::language;
 use crate::model::{Event, Reply};
+use crate::secondary::Calendar;
 use crate::state::State;
 use crate::theme::{Theme, css, pixel};
 
 pub const KEY: &str = "year";
 const PAD: f32 = 6.0;
-const LEAST: f32 = 168.0;
+const SECONDARY_HEIGHT: f32 = 14.0;
 /// A dot, and the step from one to the next.
 const DOT: (f32, f32) = (3.0, 4.5);
 
 pub struct Measures {
     size: (f32, f32),
     across: u32,
+    dual: bool,
     /// A hundredth of the smaller side of a month.
     unit: f32,
     tile: (f32, f32),
@@ -34,7 +36,9 @@ impl Measures {
     /// Square months and whole rows first. The days stay readable when the year has to scroll.
     pub fn of(s: &State) -> Self {
         let (width, height) = s.calendar_size();
-        let room = (width / 160.0) as u32;
+        let dual = s.prefs.settings.secondary_calendar != Calendar::None;
+        let (min_width, min_height) = if dual { (290.0, 366.0) } else { (160.0, 168.0) };
+        let room = (width / min_width) as u32;
         let wanted = if width >= 2.1 * height {
             6
         } else if width >= 0.9 * height {
@@ -47,15 +51,17 @@ impl Measures {
             .find(|count| *count <= room && *count <= wanted)
             .unwrap_or(1);
         let rows = 12 / across;
-        let unit = (width / across as f32).min((height * across as f32 / 12.0).max(LEAST)) / 100.0;
+        let unit =
+            (width / across as f32).min((height * across as f32 / 12.0).max(min_height)) / 100.0;
         let tile = (
             css((width - 2.0 * PAD) / across as f32),
-            ((height - 2.0 * PAD) / rows as f32).max(LEAST),
+            ((height - 2.0 * PAD) / rows as f32).max(min_height),
         );
         let most = (PAD + rows as f32 * tile.1 - height).max(0.0);
         Self {
             size: (width, height),
             across,
+            dual,
             unit,
             tile,
             top: PAD.min(most),
@@ -276,16 +282,26 @@ fn month(
     let width = m.tile.0.min(140.0 * u);
     let (left, top) = (
         (m.tile.0 - width) / 2.0 + css(m.tile.0 * 0.06),
-        css(4.0 * u),
+        if m.dual { 12.0 } else { css(4.0 * u) },
     );
     let room = width - 2.0 * css(m.tile.0 * 0.06);
     let bottom = m.tile.1 - top;
 
+    let settings = &s.prefs.settings;
+    let secondary_style = TextStyle {
+        size: 13.0,
+        line_height: SECONDARY_HEIGHT,
+        ..settings.secondary_style(t)
+    };
     let (_, weight) = t.year_title;
     let title = t.snug(TextStyle {
         weight,
         features: "",
-        ..t.display((6.0 * u).clamp(13.0, 22.0))
+        ..t.display(if m.dual {
+            18.0
+        } else {
+            (6.0 * u).clamp(13.0, 22.0)
+        })
     });
     let today = s.now.date();
     let color = if dates::month_start(today) == first {
@@ -305,13 +321,36 @@ fn month(
         .role("listitem")
         .focus_group()
         .focus_group_memory(true);
-    let mut tile = tile.child(
-        link.absolute(left + 4.0, top)
-            .child(text(name).font(title).color(color)),
-    );
+    let mut link = link
+        .absolute(left + 4.0, top)
+        .child(text(name).font(title).color(color));
+    if let Some(range) = settings.secondary_months(first) {
+        let ink = if dates::month_start(today) == first {
+            color
+        } else {
+            t.text_2
+        };
+        link = link
+            .w(room - 8.0)
+            .gap(8.0)
+            .items_baseline()
+            .justify_between()
+            .child(
+                text(range.clone())
+                    .font(secondary_style)
+                    .color(ink)
+                    .truncate()
+                    .help(range),
+            );
+    }
+    let mut tile = tile.child(link);
 
-    let names = top + title.line_height + css(1.5 * u);
-    let size = (4.5 * u).clamp(10.0, 14.0);
+    let names = top + title.line_height + if m.dual { 6.0 } else { css(1.5 * u) };
+    let size = if m.dual {
+        13.0
+    } else {
+        (4.5 * u).clamp(10.0, 14.0)
+    };
     let style = t.lined(size, 500.0, size * 1.5);
     let weeks: Vec<Vec<NaiveDate>> = {
         let start = dates::start_of_week(first, s.prefs.settings.week_start);
@@ -320,21 +359,27 @@ fn month(
             .collect()
     };
     let days = weeks[0].len();
+    let inset = if m.dual { 2.0 } else { css(0.5 * u) };
     tile = tile.children(weeks[0].iter().enumerate().map(|(at, day)| {
         let letter = language::narrow_weekday(*day);
         let each = room / days as f32;
         row()
-            .absolute(left + css(at as f32 * each), names + css(0.5 * u))
+            .absolute(left + css(at as f32 * each), names + inset)
             .w(each)
             .justify_center()
             .child(text(letter).font(style).color(t.text_3))
     }));
 
     // A line that does not show goes around the days, and stands between them.
-    let start = names + size * 1.5 + 2.0 * css(0.5 * u) + 1.0;
+    let start = names + size * 1.5 + inset + if m.dual { 6.0 } else { inset } + 1.0;
     let pitch = (bottom - 1.0 - start + 1.0) / 6.0;
     let day_width = (room - 2.0 - (days as f32 - 1.0)) / days as f32;
-    let size = css((9.0 * u).min(32.0));
+    let size = if m.dual {
+        22.0
+    } else {
+        css((9.0 * u).min(32.0))
+    };
+    let dots_top = size + if m.dual { SECONDARY_HEIGHT + 3.0 } else { 1.0 };
     for (line, week) in weeks.iter().enumerate() {
         for (at, day) in week
             .iter()
@@ -346,7 +391,8 @@ fn month(
                 start + css(line as f32 * pitch),
             );
             tile = tile.child(
-                number(t, m, *day, size, *day == today).absolute(x + (day_width - size) / 2.0, y),
+                number(s, t, m, *day, size, secondary_style)
+                    .absolute(x + (day_width - size) / 2.0, y),
             );
             let offset = (*day - year_first).num_days();
             if let Some(slot) = usize::try_from(offset).ok().and_then(|idx| dots.get(idx))
@@ -361,7 +407,7 @@ fn month(
                         .size(DOT.0, DOT.0)
                         .radial_gradient([0.5, 0.5], DOT.0 / 2.0, stops)
                 });
-                let place = (pixel(x + (day_width - wide) / 2.0), pixel(y + size + 1.0));
+                let place = (pixel(x + (day_width - wide) / 2.0), pixel(y + dots_top));
                 tile = tile.child(
                     el().absolute(place.0, place.1)
                         .size(wide, DOT.0)
@@ -373,35 +419,60 @@ fn month(
     tile
 }
 
-fn number(t: &Theme, m: &Measures, day: NaiveDate, size: f32, today: bool) -> El {
-    let letters = (5.5 * m.unit).clamp(10.0, 18.0);
+fn number(s: &State, t: &Theme, m: &Measures, day: NaiveDate, size: f32, style: TextStyle) -> El {
+    let today = day == s.now.date();
+    let alternate = s.prefs.settings.secondary(day);
+    let mut name = day.format("Go to %B %-d, %Y").to_string();
+    if let Some(date) = &alternate {
+        name.push_str(", ");
+        name.push_str(&date.full);
+    }
+    let letters = if m.dual {
+        15.0
+    } else {
+        (5.5 * m.unit).clamp(10.0, 18.0)
+    };
     let label = text(day.day().to_string())
         .font(t.lined(letters, 400.0, letters * 12.0 / 11.0))
         .color(if today { t.on_today() } else { t.text });
-    let link = pressable(
-        t,
-        format!("open-day-{day}"),
-        day.format("Go to %B %-d, %Y").to_string(),
-        move |s, tx| s.open_view(View::Day, day, tx),
-    );
-    let link = link
-        .size(size, size)
-        .center()
-        .radius(size / 2.0)
-        .on_key(move |s: &mut State, event: &KeyEvent, tx| {
-            let to = arrow(event).and_then(|by| day_beside(s, day, by));
-            if let Some(to) = to {
-                tx.focus_when_shown(format!("open-day-{to}"), true);
-            }
-            // The same keys elsewhere move the whole calendar a year.
-            arrow(event).is_some()
-        })
-        .child(label);
-    if today {
-        link.fill(t.today_fill())
-    } else {
-        link
-    }
+    let link = pressable(t, format!("open-day-{day}"), name, move |s, tx| {
+        s.open_view(View::Day, day, tx)
+    });
+    let link = link.on_key(move |s: &mut State, event: &KeyEvent, tx| {
+        let to = arrow(event).and_then(|by| day_beside(s, day, by));
+        if let Some(to) = to {
+            tx.focus_when_shown(format!("open-day-{to}"), true);
+        }
+        // The same keys elsewhere move the whole calendar a year.
+        arrow(event).is_some()
+    });
+    let circle = |item: El| {
+        let item = item
+            .size(size, size)
+            .center()
+            .radius(size / 2.0)
+            .child(label);
+        if today {
+            item.fill(t.today_fill())
+        } else {
+            item
+        }
+    };
+    let Some(date) = alternate else {
+        return circle(link);
+    };
+    let ink = if today { t.this_month() } else { t.text_2 };
+    link.size(size, size + SECONDARY_HEIGHT)
+        .radius(6.0)
+        .help(date.full)
+        .child(circle(el()))
+        .child(
+            row()
+                .absolute(0.0, size)
+                .w(size)
+                .justify_center()
+                .child(text(date.day_number).font(style).color(ink)),
+        )
 }
 
 /// How many days an arrow key goes on; the vertical ones stay on the same weekday.

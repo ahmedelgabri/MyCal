@@ -47,7 +47,7 @@ struct Block {
     dates: Vec<SecondaryDate>,
 }
 
-// A month can draw 22 weeks including its scroll buffer. Keep neighbouring blocks across frames.
+// Four 128-day blocks cover even a leap year starting near the end of a block.
 thread_local! {
     static BLOCKS: RefCell<VecDeque<Block>> = const { RefCell::new(VecDeque::new()) };
 }
@@ -90,21 +90,32 @@ impl Settings {
         })
     }
 
-    pub fn secondary_label(&self, t: &Theme, label: String) -> El {
-        let style = if self.secondary_calendar.hijri() && self.hijri_language == Language::Arabic {
+    pub fn secondary_style(&self, t: &Theme) -> TextStyle {
+        if self.secondary_calendar.hijri() && self.hijri_language == Language::Arabic {
             TextStyle {
                 family: Family::Named("system-ui"),
                 ..t.lined(14.0, 400.0, 16.0)
             }
         } else {
             t.lined(12.0, 400.0, 16.0)
-        };
-        text(label).font(style).color(t.text_2).truncate()
+        }
+    }
+
+    pub fn secondary_label(&self, t: &Theme, label: String) -> El {
+        text(label)
+            .font(self.secondary_style(t))
+            .color(t.text_2)
+            .truncate()
+    }
+
+    pub fn secondary_months(&self, first: NaiveDate) -> Option<String> {
+        let from = self.secondary(first)?;
+        let to = self.secondary(dates::add(dates::add_months(first, 1), -1))?;
+        Some(range(from.month, to.month))
     }
 
     pub fn secondary_title(&self, grid: &Grid) -> Option<String> {
         let (first, after) = match grid.view {
-            View::Year => return None,
             View::Month => {
                 let month = grid.focus();
                 (month, dates::add_months(month, 1))
@@ -113,13 +124,20 @@ impl Settings {
         };
         let from = self.secondary(first)?;
         let to = self.secondary(dates::add(after, -1))?;
-        let last = format!("{} {}", to.month, to.year);
-        Some(if from.year != to.year {
-            format!("{} {} – {last}", from.month, from.year)
-        } else if from.month != to.month {
-            format!("{} – {last}", from.month)
+        Some(if grid.view == View::Year {
+            range(from.year, to.year)
+        } else if from.year != to.year {
+            format!("{} {} – {} {}", from.month, from.year, to.month, to.year)
         } else {
-            last
+            format!("{} {}", range(from.month, to.month), to.year)
         })
+    }
+}
+
+fn range(from: String, to: String) -> String {
+    if from == to {
+        from
+    } else {
+        format!("{from} – {to}")
     }
 }

@@ -76,17 +76,15 @@ fn heading(s: &State, t: &Theme, width: f32) -> El {
     } else {
         HEIGHT - 1.0
     };
-    let mut line = row()
-        .h(height)
-        .items_center()
-        .role("heading")
-        .label(format!("{month} {year}"));
-    if s.grid.view == View::Year {
-        return line.child(text(year).font(style(t.display_weight)).color(t.text));
-    }
-    line = line
-        .child(text(month).font(style(t.display_weight)).color(t.text))
-        .child(text(format!(" {year}")).font(style(400.0)).color(t.text_2));
+    let mut line = row().h(height).items_center().role("heading");
+    line = if s.grid.view == View::Year {
+        line.label(year.clone())
+            .child(text(year).font(style(t.display_weight)).color(t.text))
+    } else {
+        line.label(format!("{month} {year}"))
+            .child(text(month).font(style(t.display_weight)).color(t.text))
+            .child(text(format!(" {year}")).font(style(400.0)).color(t.text_2))
+    };
     if settings.show_week_numbers && !narrow && s.grid.view.has_hours() && width >= 465.0 {
         let baseline = |style: TextStyle, top: f32| {
             let (ascent, descent) = t.letters(&style);
