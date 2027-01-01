@@ -7,8 +7,18 @@ import * as NoticeStories from '../kit/window/CalendarNotice.stories'
 import { CommandMenus, Welcome } from './flow-sections'
 import { EditWithAList, EveryForm, PickersAndSetup, SettingsPicture, SmallParts } from './form-sections'
 import { Motion } from './motion-section'
-import { Backdrop, Note, Section } from './page'
-import { AtTheSameTime, EveryKind, Layouts, MonthView, TightPlaces, WindowWithEvent, YearView } from './window-sections'
+import { Backdrop, Note, Section, StoryLinks } from './page'
+import {
+  AtTheSameTime,
+  EveryKind,
+  Layouts,
+  MonthView,
+  SecondaryCalendars,
+  SidebarStates,
+  TightPlaces,
+  WindowWithEvent,
+  YearView,
+} from './window-sections'
 
 const Details = composeStories(DetailsStories)
 const Notices = composeStories(NoticeStories)
@@ -47,7 +57,13 @@ export function Mockup(): JSX.Element {
   return (
     <div className="min-h-screen bg-[light-dark(#d9dbe0,#07080a)] font-(family-name:--mc-font) text-[13px]/[1.45] text-(--mc-text)">
       <div className="mx-auto grid max-w-[1240px] gap-11 px-6 pt-7 pb-20">
-        <h1 className="text-[15px] font-semibold">MyCal design directions</h1>
+        <div>
+          <h1 className="text-[15px] font-semibold">MyCal UI reference</h1>
+          <p>
+            Try calendar changes with sample events. Reload to reset them. Account setup, imports and system prompts are
+            snapshots.
+          </p>
+        </div>
         {about && <Note>{about}</Note>}
         <Section
           title="The window, with an event open"
@@ -57,15 +73,21 @@ export function Mockup(): JSX.Element {
         </Section>
         <Section
           title="Events at the same time"
-          lead="MyCal's rules stay as they are; only the drawing changes. Each event over another gets a thin ring in the ground color, so the edges stay clear in any calendar color."
+          lead="Overlapping events have a thin ring in the background color, so the edges stay clear in any calendar color."
         >
           <AtTheSameTime />
         </Section>
         <Section
           title="Every kind of event"
-          lead="Each state MyCal draws today, in the new language. One rule holds for all: the fill says how firm the time is, the edge says what you still have to do, and an icon says what kind of time it is."
+          lead="The fill says how firm the time is, the edge says what you still have to do, and an icon says what kind of time it is."
         >
           <EveryKind />
+        </Section>
+        <Section
+          title="Secondary calendars"
+          lead="Gregorian dates stay in place. The title, mini month and grid show the second calendar alongside them. Switch between day, week and month to compare the labels."
+        >
+          <SecondaryCalendars />
         </Section>
         <Section
           title="Month view"
@@ -86,8 +108,14 @@ export function Mockup(): JSX.Element {
           <TightPlaces />
         </Section>
         <Section
+          title="Agenda, people and sync"
+          lead="Up next appears in the 30 minutes before a timed event. Hide the sidebar to move it above the grid. The examples below show saved and temporary calendars, failed reads and sync status."
+        >
+          <SidebarStates />
+        </Section>
+        <Section
           title="Other window layouts"
-          lead="Where the sky, the window buttons and the controls go when the sidebar is not at the left. Each picture is a whole window, cut off at the bottom."
+          lead="Where the sky, the window buttons and the controls go when the sidebar moves or hides. Each picture is a whole window, cut off at the bottom."
         >
           <Layouts />
         </Section>
@@ -98,16 +126,38 @@ export function Mockup(): JSX.Element {
           <EditWithAList />
         </Section>
         <Section
-          title="Every form"
+          title="Forms and confirmations"
           lead="All the places where MyCal asks you for something. The rules are the same in each: the heading says what the form is for, a row starts with an icon where the meaning is clear and with a word where it is not, a choice between two or three things is a switch you can see whole, and the button at the right says what happens."
         >
           <EveryForm />
         </Section>
         <Section
-          title="Welcome: every step, on every path"
+          title="Welcome and account setup"
           lead="The first step, each connection path with what happens when it goes wrong, and the three steps that end the first run. The sky side keeps one job: it says in a few words where you are."
         >
           <Welcome />
+        </Section>
+        <Section
+          title="Event details and blocks"
+          lead="The original names the calendars it blocks. A block explains whether it follows the original and which actions are available."
+        >
+          <div className="grid grid-cols-2 gap-4">
+            <Backdrop>
+              <Details.BlockedOn />
+            </Backdrop>
+            <Backdrop>
+              <Details.FollowingBlock />
+            </Backdrop>
+            <Backdrop>
+              <Details.ChangedBlock />
+            </Backdrop>
+            <Backdrop>
+              <Details.RetryBlock />
+            </Backdrop>
+          </div>
+          <StoryLinks
+            stories={[Details.PendingWrite, Details.RoomReplies, Details.Invitation, Details.MeetingIdAndPasscode]}
+          />
         </Section>
         <Section
           title="Direct iCloud invitations and sync notices"
@@ -127,7 +177,7 @@ export function Mockup(): JSX.Element {
         </Section>
         <Section
           title="Settings"
-          lead="Wider, with the sections in a list at the left, so each one has room and a new one does not make the page longer. Each setting says what it does under its name. Click a section to see it: all eight are drawn."
+          lead="Select a section on the left. Settings that depend on another choice appear when that choice is active. Try Calendar → Secondary calendar → Hijri."
         >
           <SettingsPicture />
         </Section>
@@ -139,7 +189,7 @@ export function Mockup(): JSX.Element {
         </Section>
         <Section
           title="Banners, pickers and the Google setup"
-          lead="The two lines that can show above the calendar, the small pickers, and the dialog that connects MyCal to a Google project."
+          lead="Update and sign-in notices appear above the calendar. The pickers and Google project dialog use the same controls as the app."
         >
           <PickersAndSetup />
         </Section>

@@ -4,11 +4,15 @@ import type { JSX, ReactNode } from 'react'
 import { useStoryLook } from '../../../.storybook/look'
 import { useToolbarTheme } from '../../../.storybook/toolbar-theme'
 import * as CalendarStories from '../kit/window/Calendar.stories'
+import * as ListStories from '../kit/window/CalendarList.stories'
 import * as WindowStories from '../kit/window/WholeWindow.stories'
-import { Figure, Frame } from './page'
+import * as PartsStories from '../kit/window/Window.stories'
+import { Figure, Frame, StoryLinks } from './page'
 
 const Calendar = composeStories(CalendarStories)
 const Window = composeStories(WindowStories)
+const Lists = composeStories(ListStories)
+const Parts = composeStories(PartsStories)
 
 /** The height a window of the other layouts is cut off at. */
 const CUT = 'h-[312px]'
@@ -46,9 +50,12 @@ function OwnPage({ id, width, title }: { id: string; width: number; title: strin
 
 export function WindowWithEvent(): JSX.Element {
   return (
-    <Frame>
-      <Window.EventOpen />
-    </Frame>
+    <>
+      <Frame>
+        <Window.EventOpen />
+      </Frame>
+      <StoryLinks stories={[Window.KitchenSink, Window.CreateEvent]} />
+    </>
   )
 }
 
@@ -87,10 +94,52 @@ export function EveryKind(): JSX.Element {
       <Band title="The all-day row" lead="Events of a day or more, and where you work.">
         <Calendar.AllDayRow />
       </Band>
-      <Band title="The month view" lead="Timed events are a line with a dot; all-day events are bars.">
-        <Calendar.Month />
-      </Band>
+      <StoryLinks stories={[Window.CollapsedAllDay, Window.WorkWeek]} />
     </div>
+  )
+}
+
+export function SecondaryCalendars(): JSX.Element {
+  return (
+    <>
+      <Frame>
+        <Window.HijriWeek />
+      </Frame>
+      <StoryLinks stories={[Window.HijriDay, Window.HebrewMonth, Window.PersianMonth, Window.ChineseMonth]} />
+    </>
+  )
+}
+
+export function SidebarStates(): JSX.Element {
+  return (
+    <>
+      <Frame>
+        <Window.Agenda />
+      </Frame>
+      <div className="mt-6 flex flex-wrap items-start gap-5">
+        <Frame>
+          <Lists.People />
+        </Frame>
+        <Frame>
+          <Lists.AccountThatFailed />
+        </Frame>
+        <Frame>
+          <Lists.ICloudWarning />
+        </Frame>
+        <Frame>
+          <Parts.SyncLines />
+        </Frame>
+      </div>
+      <StoryLinks
+        stories={[
+          Lists.SuggestedPeople,
+          Lists.Reconnect,
+          Window.AgendaEmpty,
+          Window.SidebarPeeking,
+          Window.UpdateReady,
+        ]}
+      />
+    </>
   )
 }
 
@@ -130,11 +179,11 @@ export function Layouts(): JSX.Element {
         </Frame>
       </Figure>
       <Figure
-        name="Sidebar on the right"
-        caption="The sky stays with the sidebar and the mark. The window buttons sit in the top bar, on plain ground."
+        name="Sidebar on the left"
+        caption="The default is on the right. With the sidebar on the left, the sky and the mark follow it."
       >
         <Frame className={CUT}>
-          <Window.SidebarRight />
+          <Window.SidebarLeft />
         </Frame>
       </Figure>
       <Figure
@@ -142,7 +191,7 @@ export function Layouts(): JSX.Element {
         caption="At this width the sidebar hides by itself. The month is shortened and the week number goes. Only this Mac's hours show; the other time zones come back when the window is wider."
       >
         <Frame className={`${CUT} w-fit`}>
-          <OwnPage id="window-whole-window--narrow" width={NARROW_PX} title="A narrow window" />
+          <OwnPage id={Window.Narrow.id} width={NARROW_PX} title="A narrow window" />
         </Frame>
       </Figure>
     </div>
