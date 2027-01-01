@@ -1,7 +1,7 @@
-import type { BlockChange } from '../../src/renderer/block-changes'
-import { fieldsOf } from '../../src/renderer/editing'
-import { blockFields } from '../../src/shared/block-fields'
-import type { BlockRef, CalendarEvent, EventFields } from '../../src/shared/types'
+import { blockFields } from '../../../shared/block-fields'
+import type { BlockRef, CalendarEvent, EventFields } from '../../../shared/types'
+import type { BlockChange } from '../../block-changes'
+import { fieldsOf } from '../../editing'
 
 /** Store only originals. Moving or removing one also moves or removes every copy. */
 export function withBlocks(event: CalendarEvent): CalendarEvent[] {
@@ -32,6 +32,29 @@ export function changeBlocks(event: CalendarEvent, changes: BlockChange[]): Cale
     else blocks.set(sourceId, { id: `block:${event.id}`, sourceId, mode: to })
   }
   return { ...event, blocks: [...blocks.values()] }
+}
+
+/** New guests and rooms have not replied. Keep existing answers when editing a sample event. */
+export function editedEvent(sourceId: string, changed: EventFields, original?: CalendarEvent): CalendarEvent {
+  const event = savedEvent(sourceId, changed, original)
+  const guests = changed.guests?.map(
+    (email) => original?.guests?.find((guest) => guest.email === email) ?? { email, response: 'pending' as const },
+  )
+  const self = original?.guests?.find((guest) => guest.self === true)
+  if (self) guests?.push(self)
+  const rooms = changed.rooms?.map(
+    (room) => original?.rooms?.find((item) => item.email === room.email) ?? { ...room, response: 'pending' as const },
+  )
+  const special = changed.special
+  return {
+    ...event,
+    guests: guests ?? event.guests,
+    rooms: rooms ?? event.rooms,
+    recurring: changed.repeat === undefined ? event.recurring : changed.repeat !== null,
+    ...(special?.kind === 'workingLocation'
+      ? { workingLocation: special.location.kind, title: special.location.label ?? 'Home' }
+      : { kind: special?.kind ?? event.kind }),
+  }
 }
 
 export function savedEvent(sourceId: string, fields: EventFields, original?: CalendarEvent): CalendarEvent {

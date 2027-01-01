@@ -79,7 +79,7 @@ const hasGuests = (fields?: EventFields): boolean => (fields?.guests?.length ?? 
  * The fields with the user's answer to "email the guests?", asked when the event has guests before or
  * after the change.
  */
-const withGuestEmail = (
+export const withGuestEmail = (
   sourceId: string,
   fields: EventFields,
   previous?: EventFields,
@@ -135,6 +135,16 @@ const changeBlock = (event: CalendarEvent, change: BlockChange, calendars: Calen
     }),
   )
 
+/** The event's own calendar plus those it can move to. Recurring events and blocks stay where they are. */
+export function moveDestinations(event: CalendarEvent, calendars: CalendarChoice[]): CalendarChoice[] {
+  if (event.recurring || event.blockOf || (isICloudSource(event.sourceId) && event.movable !== true)) return []
+  return calendars.filter(
+    (choice) =>
+      choice.sourceId === event.sourceId ||
+      (canMoveBetween(event.sourceId, choice.sourceId) && (!isICloudSource(event.sourceId) || choice.canMove === true)),
+  )
+}
+
 export function createEventActions(deps: Deps): EventActions {
   const closePopover = Effect.sync(deps.closePopover)
 
@@ -151,19 +161,6 @@ export function createEventActions(deps: Deps): EventActions {
     )
 
   const settle = settled(deps.toast)
-
-  /** The event's own calendar plus those it can move to. Recurring events and blocks stay where they are. */
-  function moveDestinations(event: CalendarEvent): CalendarChoice[] {
-    if (event.recurring || event.blockOf || (isICloudSource(event.sourceId) && event.movable !== true)) return []
-    return deps
-      .writableCalendars()
-      .filter(
-        (choice) =>
-          choice.sourceId === event.sourceId ||
-          (canMoveBetween(event.sourceId, choice.sourceId) &&
-            (!isICloudSource(event.sourceId) || choice.canMove === true)),
-      )
-  }
 
   function blockTargets(event: CalendarEvent): CalendarChoice[] {
     return deps.writableCalendars().filter((choice) => choice.sourceId !== event.sourceId)
@@ -182,7 +179,7 @@ export function createEventActions(deps: Deps): EventActions {
       settle(
         Effect.gen(function* () {
           yield* closePopover
-          const destinations = isICloudSource(event.sourceId) ? [] : moveDestinations(event)
+          const destinations = isICloudSource(event.sourceId) ? [] : moveDestinations(event, deps.writableCalendars())
           // The rule lives on the series, not on the occurrence MyCal holds. Unread, it is left as it is.
           const repeat: CurrentRepeat = event.recurring
             ? yield* calendar
@@ -238,7 +235,8 @@ export function createEventActions(deps: Deps): EventActions {
 
     blockTargets,
 
-    moveTargets: (event) => moveDestinations(event).filter((choice) => choice.sourceId !== event.sourceId),
+    moveTargets: (event) =>
+      moveDestinations(event, deps.writableCalendars()).filter((choice) => choice.sourceId !== event.sourceId),
 
     moveTo: (event, targetSourceId) =>
       settle(

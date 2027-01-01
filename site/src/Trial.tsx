@@ -23,9 +23,9 @@ import {
   THREE_WEEKS,
   WEEK,
 } from '../../src/renderer/kit/window/story-data'
+import { changeBlocks, savedEvent, withBlocks } from '../../src/renderer/kit/window/story-events'
 import { StoryWindow, type WindowControls } from '../../src/renderer/kit/window/story-window'
 import type { CalendarEvent, EventFields } from '../../src/shared/types'
-import { changeBlocks, savedEvent, withBlocks } from './trial-events'
 
 const calendars = LISTED.accounts
   .flatMap((account) => account.calendars)

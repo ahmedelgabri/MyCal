@@ -3,3 +3,12 @@ body {
   overflow: auto;
   user-select: text;
 }
+
+/* A hidden sidebar slides outside its own window, not into the page's scrollable area. */
+.app.is-sidebar-hidden {
+  overflow: clip;
+}
+
+.app > .sidebar-edge {
+  position: absolute;
+}

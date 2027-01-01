@@ -7,7 +7,7 @@ import { dayOf } from './grid/days'
 import { MiniMonth as MiniMonthView } from './kit/window/MiniMonth'
 import { keptAtom, registry } from './registry'
 import { useSecondaryDates } from './secondary-dates'
-import type { SettingsStore } from './settings'
+import type { Settings, SettingsStore } from './settings'
 
 /** What the mini month shows: its month, and the main view's range to highlight, if any. */
 export interface MiniMonthState {
@@ -41,9 +41,27 @@ export const MiniMonth = memo(function MiniMonth({
   onPick: (date: Date) => void
 }): JSX.Element {
   const all = useAtomValue(settings.state)
-  const { weekStart, showWeekNumbers } = all
   const [month, setMonth] = useAtom(shown)
   const highlighted = useAtomValue(range)
+  return <MonthOverview settings={all} month={month} highlighted={highlighted} onMonth={setMonth} onPick={onPick} />
+})
+
+export function MonthOverview({
+  settings: all,
+  month,
+  highlighted,
+  onMonth,
+  onPick,
+  keyboardGrid = false,
+}: {
+  settings: Settings
+  month: Date
+  highlighted: { start: Date; end: Date } | null
+  onMonth: (month: Date) => void
+  onPick: (date: Date) => void
+  keyboardGrid?: boolean
+}): JSX.Element {
+  const { weekStart, showWeekNumbers } = all
   // The main grid reports the start of the week, not the day clicked within it.
   const [picked, setPicked] = useState(() => startOfDay(new Date()))
   const visible = highlighted
@@ -64,8 +82,9 @@ export const MiniMonth = memo(function MiniMonth({
       highlighted={enabled ? { start, end: addDays(start, 7) } : highlighted}
       weekStart={weekStart}
       showWeekNumbers={showWeekNumbers}
-      onMonth={setMonth}
+      onMonth={onMonth}
+      keyboardGrid={keyboardGrid}
       onPick={enabled ? pick : onPick}
     />
   )
-})
+}

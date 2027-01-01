@@ -1,12 +1,14 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { Effect } from 'effect'
 import type { ComponentProps, JSX } from 'react'
-import { expect, userEvent, within } from 'storybook/test'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
 
 import { stopClock } from '../../../../.storybook/look'
 import type { CalendarEvent } from '../../../shared/types'
-import { addDays } from '../../dates'
+import { addDays, DAY_MS } from '../../dates'
 import { UpdateReadyPage } from '../../design/UpdateReady'
+import { SecondaryDatesContext, type SecondaryDates } from '../../secondary-dates'
+import type { Settings } from '../../settings'
 import { withSteps } from '../overlay-story'
 import * as MOCKUP from './story-data'
 import { StoryWindow } from './story-window'
@@ -36,7 +38,7 @@ const LISTED = {
       provider: 'google' as const,
       email: 'lena@studio.example',
       calendars: [
-        { id: 'google:lena/work', title: 'Work', writable: true },
+        { id: 'google:lena/work', title: 'Work', writable: true, primary: true },
         { id: 'google:lena/team', title: 'Team offsites', writable: true },
         { id: 'google:lena/sun', title: 'Yellow', writable: true },
       ],
@@ -46,7 +48,7 @@ const LISTED = {
       provider: 'icloud' as const,
       email: 'lena@example.test',
       calendars: [
-        { id: 'icloud:lena/home', title: 'Home', color: '#e0523d', writable: true },
+        { id: 'icloud:lena/home', title: 'Home', color: '#e0523d', writable: true, canInvite: true },
         { id: 'icloud:lena/ink', title: 'Nearly black', color: '#1f1f1f', writable: true },
       ],
     },
@@ -105,7 +107,12 @@ function week(): CalendarEvent[] {
     timed('one', 'icloud:lena/home', 'One to one', 1, [10, 45], [12, 0]),
     timed('quick', 'google:lena/work', 'Quick sync', 1, [14, 0], [14, 15]),
     timed('away', 'google:lena/work', 'Out of office', 2, [9, 0], [12, 0], { kind: 'outOfOffice' }),
-    timed('invite', 'google:lena/work', 'Planning, not answered yet', 2, [13, 0], [14, 0], { response: 'pending' }),
+    timed('invite', 'google:lena/work', 'Planning, not answered yet', 2, [13, 0], [14, 0], {
+      response: 'pending',
+      editable: false,
+      guestsCanModify: true,
+      url: 'https://calendar.google.com/calendar/event?eid=sample',
+    }),
     timed('maybe', 'google:lena/work', 'Maybe: reading group', 3, [11, 0], [12, 0], { response: 'maybe' }),
     timed('no', 'google:lena/work', 'Declined: all hands', 3, [15, 0], [16, 0], { response: 'declined' }),
     timed('sun', 'google:lena/sun', 'On a yellow calendar', 3, [13, 0], [14, 0]),
@@ -130,10 +137,37 @@ function week(): CalendarEvent[] {
  * The whole window with the real calendar grid and a week that has one of every kind of event: at the
  * same time, short, all day, free, not answered, maybe, declined, out of office, focus time, a working
  * location, a long title, and calendars in colors that are hard to draw on. The views, the arrows, the
- * mini month and the calendar list work. Use the toolbar to see it in each theme, light and dark.
+ * mini month and the calendar list work. Drag Planning to see why only Google can move it.
+ * Account setup and imports are separate snapshots. Edits are local and reset on reload. Use the toolbar to see it in each theme, light and dark.
  */
 export const KitchenSink: Story = {
+  ...withSteps((root) =>
+    Effect.tryPromise(async () => {
+      const canvas = within(root)
+      await userEvent.click(await canvas.findByRole('button', { name: 'Collapse all-day events' }))
+      await userEvent.click(await canvas.findByRole('button', { name: 'Expand all-day events' }))
+    }),
+  ),
   render: (): JSX.Element => <StoryWindow setup={{ events: week(), colors: COLORS }} listed={LISTED} />,
+}
+
+export const CreateEvent: Story = {
+  ...KitchenSink,
+  ...withSteps((root) =>
+    Effect.tryPromise(async () => {
+      const canvas = within(root)
+      await userEvent.click(canvas.getByRole('button', { name: 'New event' }))
+      const form = within(await canvas.findByRole('dialog', { name: 'New event' }))
+      await waitFor(async () => expect(form.getByRole('combobox', { name: 'Add a guest' })).toBeVisible())
+      await expect(form.getByRole('switch', { name: 'Google Meet' })).toBeVisible()
+      await userEvent.type(form.getByRole('textbox', { name: 'Title' }), 'Lunch with Jo')
+      await userEvent.type(form.getByRole('combobox', { name: 'Add a guest' }), 'joa{Enter}')
+      await userEvent.click(form.getByRole('button', { name: 'Save' }))
+      await userEvent.click(await canvas.findByRole('button', { name: 'Don’t send' }))
+      await userEvent.click(await canvas.findByText('Lunch with Jo'))
+      await waitFor(async () => expect(canvas.getByRole('button', { name: '1 guest' })).toBeVisible())
+    }),
+  ),
 }
 
 const [MONDAY_STANDUP, , WEDNESDAY_STANDUP] = MOCKUP.WEEK
@@ -172,7 +206,11 @@ export const UpdateReady: Story = {
 export const Agenda: Story = {
   beforeEach: (): (() => void) => stopClock(MOCKUP.UP_NEXT_NOW),
   render: (): JSX.Element => (
-    <MockupWindow setup={{ ...MOCKUP_WEEK, settings: { sidebarMode: 'agenda' } }} open={MOCKUP.LAUNCH} />
+    <MockupWindow
+      now={MOCKUP.UP_NEXT_NOW}
+      setup={{ ...MOCKUP_WEEK, settings: { sidebarMode: 'agenda' } }}
+      open={MOCKUP.LAUNCH}
+    />
   ),
 }
 
@@ -184,6 +222,95 @@ export const SidebarHidden: Story = {
 /** The sidebar at the right: the sky stays with it and the mark, and the window buttons sit in the top bar. */
 export const SidebarRight: Story = {
   render: (): JSX.Element => <MockupWindow side="right" size={{ height: 600 }} />,
+}
+
+export const SidebarLeft: Story = {
+  render: (): JSX.Element => <MockupWindow side="left" size={{ height: 600 }} />,
+}
+
+export const SidebarPeeking: Story = {
+  render: (): JSX.Element => <MockupWindow bare peek size={{ height: 600 }} />,
+}
+
+export const WorkWeek: Story = {
+  render: (): JSX.Element => (
+    <MockupWindow setup={{ ...MOCKUP_WEEK, settings: { showWeekends: false, use24Hour: false } }} />
+  ),
+}
+
+export const CollapsedAllDay: Story = {
+  render: (): JSX.Element => (
+    <MockupWindow setup={{ events: MOCKUP.ALL_DAY, colors: MOCKUP.COLORS, settings: { allDayCollapsed: true } }} />
+  ),
+}
+
+// The app gets these five labels from Foundation. Use the same calendar and civil day in Chromium.
+function labels(calendar: string, locale: string): SecondaryDates {
+  const format = (options: Intl.DateTimeFormatOptions): ((time: number) => string) => {
+    const formatter = new Intl.DateTimeFormat(locale, { calendar, timeZone: 'UTC', ...options })
+    return (time) => formatter.format(time)
+  }
+  const day = format({ day: 'numeric' })
+  const monthDay = format({ month: 'long', day: 'numeric' })
+  const month = format({ month: 'long' })
+  const year = format({ year: 'numeric' })
+  const full = format({ year: 'numeric', month: 'long', day: 'numeric' })
+  return (index) => {
+    const date = index * DAY_MS
+    const number = day(date)
+    return {
+      day: number === '1' || number === '١' ? monthDay(date) : number,
+      monthDay: monthDay(date),
+      month: month(date),
+      year: year(date),
+      full: full(date),
+    }
+  }
+}
+
+function secondaryWindow(
+  secondaryCalendar: Settings['secondaryCalendar'],
+  hijriLanguage: Settings['hijriLanguage'],
+  view: 'timeGridDay' | 'timeGridWeek' | 'dayGridMonth',
+): Story {
+  const lookup = labels(secondaryCalendar, hijriLanguage === 'ar' ? 'ar-u-nu-arab' : hijriLanguage)
+  return {
+    render: (): JSX.Element => (
+      <SecondaryDatesContext value={lookup}>
+        <MockupWindow
+          setup={{
+            events: view === 'dayGridMonth' ? MOCKUP.MONTH : MOCKUP.WEEK,
+            colors: MOCKUP.COLORS,
+            view,
+            settings: { secondaryCalendar, hijriLanguage },
+          }}
+          size={{ height: 740 }}
+        />
+      </SecondaryDatesContext>
+    ),
+    ...withSteps((root) =>
+      Effect.tryPromise(async () => {
+        const expected = hijriLanguage === 'ar' ? /[٠-٩]/u : /[0-9]/u
+        await Promise.all(
+          ['.title', '.mini', '#calendar'].map(async (section) =>
+            waitFor(async () => expect(root.querySelector(`${section} .secondary-date`)).toHaveTextContent(expected)),
+          ),
+        )
+      }),
+    ),
+  }
+}
+
+export const HijriWeek = secondaryWindow('islamic-umalqura', 'ar', 'timeGridWeek')
+export const HijriDay = secondaryWindow('islamic-civil', 'ar', 'timeGridDay')
+export const HebrewMonth = secondaryWindow('hebrew', 'en-GB', 'dayGridMonth')
+export const PersianMonth = secondaryWindow('persian', 'en-GB', 'dayGridMonth')
+export const ChineseMonth = secondaryWindow('chinese', 'en-GB', 'dayGridMonth')
+
+export const AgendaEmpty: Story = {
+  render: (): JSX.Element => (
+    <MockupWindow setup={{ events: [], colors: MOCKUP.COLORS, settings: { sidebarMode: 'agenda' } }} />
+  ),
 }
 
 /**

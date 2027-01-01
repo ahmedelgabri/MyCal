@@ -5,9 +5,13 @@ import '@fontsource-variable/hanken-grotesk'
 import '@fontsource-variable/newsreader'
 import '../src/renderer/app.css'
 import './preview.css'
+import { RegistryContext } from '@effect/atom-react'
 import type { Preview } from '@storybook/react-vite'
 import { useEffect } from 'react'
 
+import { useMenuPointer } from '../src/renderer/menu-pointer'
+import { Popups } from '../src/renderer/popup'
+import { registry } from '../src/renderer/registry'
 import { StoryLookContext } from './look'
 
 /** Enough hours to see the sky change: night, dawn, morning, midday, afternoon, dusk and evening. */
@@ -102,10 +106,11 @@ const preview: Preview = {
     feel: 'natural',
     sky: 'on',
     hour: '12',
-    sidebar: 'left',
+    sidebar: 'right',
   },
   decorators: [
     (Story, { globals }) => {
+      useMenuPointer()
       const scheme = String(globals['scheme'])
       const theme = String(globals['theme'])
       const motion = String(globals['motion'])
@@ -127,6 +132,9 @@ const preview: Preview = {
       return (
         <StoryLookContext value={look}>
           <Story />
+          <RegistryContext value={registry}>
+            <Popups />
+          </RegistryContext>
         </StoryLookContext>
       )
     },

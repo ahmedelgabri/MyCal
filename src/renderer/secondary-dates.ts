@@ -1,6 +1,7 @@
 import { useAtomValue } from '@effect/atom-react'
 import { Data, Effect, Option } from 'effect'
 import { AsyncResult, Atom } from 'effect/reactivity'
+import { createContext, useContext } from 'react'
 
 import type { HijriLanguage, SecondaryCalendar, SecondaryDate } from '../shared/types'
 import { askMain } from './asked-list'
@@ -13,6 +14,7 @@ import type { Settings } from './settings'
 class Block extends Data.Class<{ kind: SecondaryCalendar; language: HijriLanguage; first: number }> {}
 
 export type SecondaryDates = (day: number) => SecondaryDate | undefined
+export const SecondaryDatesContext = createContext<SecondaryDates | undefined>(undefined)
 const empty = (): undefined => undefined
 
 // One request shared by the grids, mini calendar and title. The 128 days include the weeks on either
@@ -35,15 +37,17 @@ export function useSecondaryDates(
   { secondaryCalendar, hijriLanguage }: Settings,
   month: Date | undefined,
 ): SecondaryDates {
+  const provided = useContext(SecondaryDatesContext)
   const block =
-    secondaryCalendar === 'none' || !month
+    provided || secondaryCalendar === 'none' || !month
       ? null
       : new Block({
           kind: secondaryCalendar,
           language: hijriLanguage,
           first: dayOf(new Date(month.getFullYear(), month.getMonth(), 1)) - 48,
         })
-  return Option.getOrElse(AsyncResult.value(useAtomValue(dates(block))), () => empty)
+  const result = useAtomValue(dates(block))
+  return provided ?? Option.getOrElse(AsyncResult.value(result), () => empty)
 }
 
 export function secondaryTitle(shown: ShownDates | null, lookup: SecondaryDates): string | undefined {

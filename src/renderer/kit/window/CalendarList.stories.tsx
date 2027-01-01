@@ -1,10 +1,12 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
+import { Effect } from 'effect'
 import { useState } from 'react'
 import type { JSX } from 'react'
+import { expect, userEvent, within } from 'storybook/test'
 
 import type { SourceError } from '../../../shared/types'
-import { sidebarGroups } from '../../sidebar-order'
-import { toggled, useStoryListProps } from './calendar-list-story'
+import { withSteps } from '../overlay-story'
+import { person, toggled, useStoryListProps } from './calendar-list-story'
 import { AddAccount, CalendarList, PersonSearch } from './CalendarList'
 
 const meta = { title: 'Window/Calendar list', parameters: { layout: 'fullscreen' } } satisfies Meta
@@ -49,20 +51,41 @@ const LISTED = {
   feeds: [{ id: 'ics:holidays', title: 'Holidays', host: 'calendar.example' }],
 }
 
-function Sidebar({ errors = [] }: { errors?: SourceError[] }): JSX.Element {
+function Sidebar({
+  errors = [],
+  people = false,
+  noGoogle = false,
+  reconnect = false,
+  failedFeed = false,
+}: {
+  errors?: SourceError[]
+  people?: boolean
+  noGoogle?: boolean
+  reconnect?: boolean
+  failedFeed?: boolean
+}): JSX.Element {
   const [hidden, setHidden] = useState<string[]>(['icloud:lena/family'])
   const [order, setOrder] = useState<string[]>([])
-  const listProps = useStoryListProps(['ics:holidays'])
+  const accounts = LISTED.accounts
+    .filter((a) => !noGoogle || a.provider !== 'google')
+    .map((a) => (reconnect && a.provider === 'icloud' ? { ...a, needsSignIn: true as const } : a))
+  const feeds = LISTED.feeds.map((feed) => (failedFeed ? { ...feed, error: 'The last read failed.' } : feed))
+  const list = useStoryListProps(
+    { accounts, feeds },
+    order,
+    ['ics:holidays'],
+    people ? [person('maya@studio.example', false), person('mo@studio.example', true)] : [],
+  )
   return (
-    <aside className="sidebar" style={{ width: 248, height: '100vh', paddingTop: 12 }}>
+    <aside className="sidebar" style={{ width: 248, height: 'min(100vh, 560px)', paddingTop: 12 }}>
       <div className="sidebar-fixed">
-        <PersonSearch suggestions={[]} onQuery={nothing} onLookUpPerson={nothing} />
+        {list.search && <PersonSearch {...list.search} />}
         <AddAccount onAdd={nothing} />
       </div>
       <div className="sidebar-scroll">
         <CalendarList
-          {...listProps}
-          groups={sidebarGroups(LISTED, order)}
+          {...list.props}
+          groups={list.groups}
           errors={errors}
           isVisible={(id) => !hidden.includes(id)}
           colorOf={(id) => COLORS[id] ?? '#7b8494'}
@@ -79,6 +102,35 @@ function Sidebar({ errors = [] }: { errors?: SourceError[] }): JSX.Element {
 /** Click a calendar to show or hide it, or its bell to mute or unmute it. Drag a group, or a calendar inside its group, to order them. */
 export const Calendars: Story = {
   render: (): JSX.Element => <Sidebar />,
+}
+
+export const People: Story = {
+  render: (): JSX.Element => <Sidebar people />,
+}
+
+export const SuggestedPeople: Story = {
+  render: (): JSX.Element => <Sidebar people />,
+  ...withSteps((root) =>
+    Effect.tryPromise(async () => {
+      const canvas = within(root)
+      const field = canvas.getByRole('combobox', { name: "Person's mail address" })
+      await userEvent.type(field, 'jo')
+      await expect(canvas.getAllByRole('option')).toHaveLength(2)
+      await userEvent.keyboard('{Enter}')
+      await expect(canvas.getByRole('button', { name: 'Remove joanna@studio.example' })).toBeVisible()
+      await userEvent.type(field, 'jo')
+    }),
+  ),
+}
+
+export const ICloudWarning: Story = {
+  render: (): JSX.Element => (
+    <Sidebar noGoogle failedFeed errors={[{ sourceId: 'icloud:lena', message: 'A calendar could not be read.' }]} />
+  ),
+}
+
+export const Reconnect: Story = {
+  render: (): JSX.Element => <Sidebar noGoogle reconnect />,
 }
 
 export const AccountThatFailed: Story = {

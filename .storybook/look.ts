@@ -8,7 +8,7 @@ export interface StoryLook {
   sidebar: 'left' | 'right'
 }
 
-export const StoryLookContext = createContext<StoryLook>({ sky: true, hour: 12, sidebar: 'left' })
+export const StoryLookContext = createContext<StoryLook>({ sky: true, hour: 12, sidebar: 'right' })
 
 export const useStoryLook = (): StoryLook => use(StoryLookContext)
 
