@@ -185,6 +185,7 @@ pub fn first_weekday() -> u32 {
 #[serde(rename_all = "camelCase")]
 pub struct SecondaryDate {
     pub day: String,
+    pub day_number: String,
     pub month_day: String,
     pub month: String,
     pub year: String,
@@ -232,6 +233,8 @@ fn secondary_dates_follow_the_chosen_calendar_and_language() {
     let civil = secondary_dates("islamic-civil", "ar", 20768).unwrap();
     assert_eq!(umm.len(), 128);
     assert_eq!(umm[0].day, umm[0].month_day);
+    assert_eq!(umm[0].day_number, "1");
+    assert_eq!(civil[1].day_number, "١");
     assert_eq!(umm[0].year, "1448 AH");
     assert_eq!(umm[1].day, "2");
     assert_eq!(civil[0].day, "٣٠");

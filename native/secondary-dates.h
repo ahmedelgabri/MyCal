@@ -35,8 +35,10 @@ static NSString *MCSecondaryDates(NSString *kind, NSString *language, int first)
   for (int i = 0; i < 128; i++) {
     NSDate *date = [NSDate dateWithTimeIntervalSince1970:(first + i + 0.5) * 86400];
     NSString *label = [monthDay stringFromDate:date];
+    NSString *dayNumber = [number stringFromDate:date];
     [dates addObject:@{
-      @"day": [calendar component:NSCalendarUnitDay fromDate:date] == 1 ? label : [number stringFromDate:date],
+      @"day": [calendar component:NSCalendarUnitDay fromDate:date] == 1 ? label : dayNumber,
+      @"dayNumber": dayNumber,
       @"monthDay": label, @"year": [year stringFromDate:date],
       @"month": [month stringFromDate:date], @"full": [full stringFromDate:date],
     }];

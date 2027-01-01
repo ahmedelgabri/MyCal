@@ -21,7 +21,7 @@ import {
   narrowWindow,
 } from '../../dom-effects'
 import { MonthOverview } from '../../MiniMonth'
-import { secondaryTitle, useSecondaryDates } from '../../secondary-dates'
+import { useSecondaryTitle } from '../../secondary-dates'
 import { DEFAULT_SETTINGS, isHijri } from '../../settings'
 import type { Settings } from '../../settings'
 import type { sidebarGroups } from '../../sidebar-order'
@@ -222,11 +222,11 @@ function useStoryCalendar(
 
 function Bar({ calendar, narrow = false }: { calendar: StoryCalendar; narrow?: boolean }): JSX.Element {
   const { handle, shown, settings, controls } = calendar
-  const secondary = useSecondaryDates(settings, shown?.current)
+  const secondary = useSecondaryTitle(settings, shown)
   return (
     <TopBar
       shown={shown}
-      secondary={secondaryTitle(shown, secondary)}
+      secondary={secondary}
       showWeekNumbers={settings.showWeekNumbers}
       shortcuts={{}}
       dayCount={settings.dayCount}

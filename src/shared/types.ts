@@ -13,6 +13,8 @@ export type HijriLanguage = typeof HijriLanguageSchema.Type
 
 export const SecondaryDateSchema = Schema.Struct({
   day: Schema.String,
+  /** Unlike day, this never includes the month name on the first day. */
+  dayNumber: Schema.String,
   monthDay: Schema.String,
   month: Schema.String,
   year: Schema.String,

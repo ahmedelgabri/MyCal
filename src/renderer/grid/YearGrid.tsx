@@ -13,6 +13,7 @@ import {
 import { flushSync } from 'react-dom'
 
 import { dayStep, formatLongDate, formatMonth, formatWeekday } from '../dates'
+import { useSecondaryDates, type SecondaryDates } from '../secondary-dates'
 import type { Settings } from '../settings'
 import { dotClass, dotsCss } from '../year-dots'
 import { dateOf, dayOf, dayText, isWeekendDay, WEEK, weekOf, yearDays } from './days'
@@ -23,25 +24,27 @@ import { useSizes } from './use-scroller'
 const MONTHS = Array.from({ length: 12 }, (_month, month) => month)
 /** Every month has six weeks, so the dates of neighboring months are at the same height. */
 const WEEKS = 6
-const MONTH_MIN_WIDTH = 160
-const MONTH_MIN_HEIGHT = 168
+const MONTH_SIZE = { width: 160, height: 168 }
+const DUAL_MONTH_SIZE = { width: 290, height: 366 }
 
 type Open = (view: 'dayGridMonth' | 'timeGridDay', date: Date) => void
 
 const monthKey = (year: number, month: number): string => `${year}-${String(month + 1).padStart(2, '0')}`
 
 /** Prefer square months and complete rows. Keep days readable when the year has to scroll. */
-function fitYear(scroller: HTMLElement): boolean {
+function fitYear(scroller: HTMLElement, dual: boolean): boolean {
   const { clientWidth: width, clientHeight: height } = scroller
-  const capacity = Math.floor(width / MONTH_MIN_WIDTH)
+  const minimum = dual ? DUAL_MONTH_SIZE : MONTH_SIZE
+  const capacity = Math.floor(width / minimum.width)
   const preferred = width >= 2.1 * height ? 6 : width >= 0.9 * height ? 4 : 3
   const across = [6, 4, 3, 2].find((count) => count <= capacity && count <= preferred) ?? 1
   // Scale all dates together. Per-tile container queries forced repeated layout on year changes.
   const rows = MONTHS.length / across
-  const size = Math.min(width / across, Math.max(MONTH_MIN_HEIGHT, height / rows))
+  const size = Math.min(width / across, Math.max(minimum.height, height / rows))
   scroller.style.setProperty('--months-across', String(across))
   scroller.style.setProperty('--month-unit', `${size / 100}px`)
-  const overflows = rows * MONTH_MIN_HEIGHT > height
+  scroller.style.setProperty('--month-min-height', `${minimum.height}px`)
+  const overflows = rows * minimum.height > height
   if (!overflows && scroller.scrollTop !== 0) scroller.scrollTop = 0
   return overflows
 }
@@ -84,7 +87,7 @@ function YearDots({
   const dotRules = dotsCss(useAtomValue(dots))
   return (
     <style>
-      {`[data-year-scroll] [data-date="${currentMonth}"] .nt-month-title { color: var(--mc-year-current); }\n${dotRules}`}
+      {`[data-year-scroll] [data-date="${currentMonth}"] .nt-month-title { color: var(--mc-year-current); --mc-month-secondary: currentColor; }\n${dotRules}`}
     </style>
   )
 }
@@ -93,7 +96,7 @@ function YearDots({
 export function YearGrid({
   ref,
   opens,
-  settings: { weekStart, showWeekends },
+  settings,
   dots,
   report,
   onOpen,
@@ -112,6 +115,9 @@ export function YearGrid({
   const movedFocus = useRef(false)
   const [year, setYear] = useState(opens.getFullYear())
   const today = dayOf(useAtomValue(minuteClock))
+  const { weekStart, showWeekends } = settings
+  const dual = settings.secondaryCalendar !== 'none'
+  const secondary = useSecondaryDates(settings, new Date(year, 0, 1), 'year')
 
   const tell = (shown: number): void => {
     const { from, to } = yearDays(shown)
@@ -139,8 +145,11 @@ export function YearGrid({
     reveal(date)
   }
 
+  const fit = (): void => {
+    if (scroller.current) overflows.current = fitYear(scroller.current, dual)
+  }
+  useLayoutEffect(fit, [dual])
   useLayoutEffect(() => {
-    if (scroller.current) overflows.current = fitYear(scroller.current)
     tell(year)
     reveal(opens)
     // Once, when the view opens; after that the handle moves it.
@@ -151,9 +160,7 @@ export function YearGrid({
     movedFocus.current = false
     for (const month of scroller.current.querySelectorAll('.nt-month')) resetMonthFocus(month)
   }, [year])
-  useSizes([scroller], () => {
-    if (scroller.current) overflows.current = fitYear(scroller.current)
-  })
+  useSizes([scroller], fit)
   useImperativeHandle(ref, () => ({
     goTo,
     step: (direction) => goTo(new Date(year + direction, 0, 1)),
@@ -165,7 +172,7 @@ export function YearGrid({
   const now = dateOf(today)
   return (
     <div
-      className="nt-year"
+      className={dual ? 'nt-year has-secondary' : 'nt-year'}
       ref={scroller}
       data-year-scroll=""
       onKeyDown={(e) => {
@@ -184,6 +191,7 @@ export function YearGrid({
             month={month}
             weekStart={weekStart}
             weekends={showWeekends}
+            secondary={secondary}
             today={now.getFullYear() === year && now.getMonth() === month ? today : null}
             onOpen={onOpen}
           />
@@ -198,6 +206,7 @@ const Month = memo(function Month({
   month,
   weekStart,
   weekends,
+  secondary,
   today,
   onOpen,
 }: {
@@ -205,12 +214,16 @@ const Month = memo(function Month({
   month: number
   weekStart: number
   weekends: boolean
+  secondary: SecondaryDates
   today: number | null
   onOpen: Open
 }): JSX.Element {
   const first = new Date(year, month, 1)
   const start = weekOf(dayOf(first), weekStart)
   const title = formatMonth(first)
+  const from = secondary(dayOf(first))
+  const to = secondary(dayOf(new Date(year, month + 1, 0)))
+  const range = from && to && from.month !== to.month ? `${from.month} – ${to.month}` : from?.month
   const key = monthKey(year, month)
   const rows = Array.from({ length: WEEKS }, (_week, week) =>
     Array.from({ length: WEEK }, (_day, i) => start + week * WEEK + i).filter((day) => weekends || !isWeekendDay(day)),
@@ -229,6 +242,11 @@ const Month = memo(function Month({
         })}
       >
         {title}
+        {range !== undefined && (
+          <bdi className="secondary-date" title={range}>
+            {range}
+          </bdi>
+        )}
       </a>
       <div className="nt-month-days" role="table" aria-labelledby={`month-${key}`}>
         <div role="row">
@@ -244,6 +262,7 @@ const Month = memo(function Month({
               if (!isInMonth(day)) return <div role="cell" aria-disabled key={colIndex} />
               const date = dateOf(day)
               const text = dayText(day)
+              const alternate = secondary(day)
               return (
                 <div role="cell" key={colIndex} data-date={text} aria-current={day === today ? 'date' : undefined}>
                   <div className={`nt-day-top ${dotClass(text)}`}>
@@ -251,12 +270,21 @@ const Month = memo(function Month({
                       className="nt-day-number"
                       role="link"
                       tabIndex={day === firstShown ? 0 : -1}
-                      aria-label={`Go to ${formatLongDate(date)}`}
+                      aria-label={`Go to ${formatLongDate(date)}${alternate ? `, ${alternate.full}` : ''}`}
                       {...asLink(() => {
                         onOpen('timeGridDay', date)
                       })}
                     >
-                      {date.getDate()}
+                      {alternate ? (
+                        <>
+                          <span>{date.getDate()}</span>
+                          <bdi className="secondary-date" title={alternate.full}>
+                            {alternate.dayNumber}
+                          </bdi>
+                        </>
+                      ) : (
+                        date.getDate()
+                      )}
                     </a>
                   </div>
                 </div>

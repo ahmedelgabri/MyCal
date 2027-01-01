@@ -85,7 +85,7 @@ export function Mockup(): JSX.Element {
         </Section>
         <Section
           title="Secondary calendars"
-          lead="Gregorian dates stay in place. The title, mini month and grid show the second calendar alongside them. Switch between day, week and month to compare the labels."
+          lead="Gregorian dates stay in place. The title, mini month and grid show the second calendar alongside them. Switch between day, week, month and year to compare the labels."
         >
           <SecondaryCalendars />
         </Section>
@@ -97,7 +97,7 @@ export function Mockup(): JSX.Element {
         </Section>
         <Section
           title="Year view"
-          lead="Twelve small months. A dot under a day stands for a calendar with something on that day, in that calendar's color, three at most."
+          lead="With a secondary calendar, each day shows both dates. Taller rows leave space for up to three calendar dots. Scroll to see the rest of the year in a short window."
         >
           <YearView />
         </Section>

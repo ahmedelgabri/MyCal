@@ -812,7 +812,7 @@
   box-sizing: border-box;
   height: 100%;
   grid-template-columns: repeat(var(--months-across, 1), minmax(0, 1fr));
-  grid-auto-rows: minmax(168px, 1fr);
+  grid-auto-rows: minmax(var(--month-min-height, 168px), 1fr);
   padding: 6px;
 }
 
@@ -907,9 +907,59 @@
   font-size: clamp(10px, 5.5 * var(--month-unit), 18px);
 }
 
-.nt-month [aria-current='date'] .nt-day-number {
+.nt-year:not(.has-secondary) .nt-month [aria-current='date'] .nt-day-number,
+.nt-year.has-secondary [aria-current='date'] .nt-day-number span {
   background: var(--mc-today-fill);
   color: var(--mc-on-today);
+}
+
+.nt-year.has-secondary .nt-month {
+  padding-block: 12px;
+}
+
+.nt-year.has-secondary .nt-month-title {
+  display: flex;
+  align-self: stretch;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 4px 6px;
+  font-size: 18px;
+}
+
+.nt-year.has-secondary .nt-month-title .secondary-date {
+  color: var(--mc-month-secondary, var(--mc-text-2));
+  font-size: 13px;
+}
+
+.nt-year.has-secondary .dh-weekday {
+  padding: 2px 0 6px;
+  font-size: 13px;
+}
+
+.nt-year.has-secondary .nt-day-top {
+  gap: 3px;
+}
+
+.nt-year.has-secondary .nt-day-number {
+  --day-size: 22px;
+  display: grid;
+  height: 36px;
+  font-size: 15px;
+  border-radius: 6px;
+}
+
+.nt-year.has-secondary .nt-day-number span {
+  border-radius: 50%;
+}
+
+.nt-year.has-secondary .nt-day-number .secondary-date {
+  font-size: 13px;
+  line-height: 14px;
+}
+
+.nt-year.has-secondary [aria-current='date'] .secondary-date {
+  color: var(--mc-year-current);
 }
 
 /*

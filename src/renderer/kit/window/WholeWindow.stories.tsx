@@ -257,7 +257,7 @@ export const CollapsedAllDay: Story = {
   ),
 }
 
-// The app gets these five labels from Foundation. Use the same calendar and civil day in Chromium.
+// The app gets these labels from Foundation. Use the same calendar and civil day in Chromium.
 function labels(calendar: string, locale: string): SecondaryDates {
   const format = (options: Intl.DateTimeFormatOptions): ((time: number) => string) => {
     const formatter = new Intl.DateTimeFormat(locale, { calendar, timeZone: 'UTC', ...options })
@@ -273,6 +273,7 @@ function labels(calendar: string, locale: string): SecondaryDates {
     const number = day(date)
     return {
       day: number === '1' || number === '١' ? monthDay(date) : number,
+      dayNumber: number,
       monthDay: monthDay(date),
       month: month(date),
       year: year(date),
@@ -284,20 +285,21 @@ function labels(calendar: string, locale: string): SecondaryDates {
 function secondaryWindow(
   secondaryCalendar: Settings['secondaryCalendar'],
   hijriLanguage: Settings['hijriLanguage'],
-  view: 'timeGridDay' | 'timeGridWeek' | 'dayGridMonth',
+  view: 'timeGridDay' | 'timeGridWeek' | 'dayGridMonth' | 'multiMonthYear',
 ): Story {
   const lookup = labels(secondaryCalendar, hijriLanguage === 'ar' ? 'ar-u-nu-arab' : hijriLanguage)
+  const year = view === 'multiMonthYear'
   return {
     render: (): JSX.Element => (
       <SecondaryDatesContext value={lookup}>
         <MockupWindow
           setup={{
-            events: view === 'dayGridMonth' ? MOCKUP.MONTH : MOCKUP.WEEK,
+            events: year ? MOCKUP.YEAR : view === 'dayGridMonth' ? MOCKUP.MONTH : MOCKUP.WEEK,
             colors: MOCKUP.COLORS,
             view,
             settings: { secondaryCalendar, hijriLanguage },
           }}
-          size={{ height: 740 }}
+          size={{ height: year ? '100dvh' : 740 }}
         />
       </SecondaryDatesContext>
     ),
@@ -307,8 +309,21 @@ function secondaryWindow(
           await waitFor(async () => expect(highlightedDays(root)).toEqual([15, 16, 17, 18, 19, 20, 21]))
         }
         const expected = hijriLanguage === 'ar' ? /[٠-٩]/u : /[0-9]/u
+        if (year) {
+          await waitFor(async () => expect(root.querySelectorAll('.nt-day-number .secondary-date')).toHaveLength(365))
+          await expect(root.querySelectorAll('.nt-month-title .secondary-date')).toHaveLength(12)
+          const cell = root.querySelector('.nt-month [data-date="2026-11-11"]')
+          const primary = cell?.querySelector('.nt-day-number span')
+          const alternate = cell?.querySelector('.secondary-date')
+          if (!cell || !primary || !alternate) throw new Error('Missing November date pair')
+          if (secondaryCalendar === 'islamic-umalqura') await expect(alternate).toHaveTextContent(/^١$/u)
+          const second = alternate.getBoundingClientRect()
+          await expect(second.top).toBeGreaterThanOrEqual(primary.getBoundingClientRect().bottom)
+          // Leave space for the dots and a gap before the next week.
+          await expect(cell.getBoundingClientRect().bottom - second.bottom).toBeGreaterThanOrEqual(8)
+        }
         await Promise.all(
-          ['.title', '.mini', '#calendar'].map(async (section) =>
+          ['.title', '.mini', year ? '.nt-day-number' : '#calendar'].map(async (section) =>
             waitFor(async () => expect(root.querySelector(`${section} .secondary-date`)).toHaveTextContent(expected)),
           ),
         )
@@ -319,6 +334,8 @@ function secondaryWindow(
 
 export const HijriWeek = secondaryWindow('islamic-umalqura', 'ar', 'timeGridWeek')
 export const HijriDay = secondaryWindow('islamic-civil', 'ar', 'timeGridDay')
+export const HijriYear = secondaryWindow('islamic-umalqura', 'ar', 'multiMonthYear')
+export const PersianYear = secondaryWindow('persian', 'en-GB', 'multiMonthYear')
 export const HebrewMonth = secondaryWindow('hebrew', 'en-GB', 'dayGridMonth')
 export const PersianMonth = secondaryWindow('persian', 'en-GB', 'dayGridMonth')
 export const ChineseMonth = secondaryWindow('chinese', 'en-GB', 'dayGridMonth')

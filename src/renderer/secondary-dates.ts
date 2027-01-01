@@ -11,24 +11,27 @@ import { dayOf } from './grid/days'
 import type { ShownDates } from './kit/window/TopBar'
 import type { Settings } from './settings'
 
-class Block extends Data.Class<{ kind: SecondaryCalendar; language: HijriLanguage; first: number }> {}
+type Span = 'month' | 'year'
+class Block extends Data.Class<{ kind: SecondaryCalendar; language: HijriLanguage; first: number; span: Span }> {}
 
 export type SecondaryDates = (day: number) => SecondaryDate | undefined
 export const SecondaryDatesContext = createContext<SecondaryDates | undefined>(undefined)
 const empty = (): undefined => undefined
 
-// One request shared by the grids, mini calendar and title. The 128 days include the weeks on either
-// side of the month, so scrolling a few days does not need another trip to the main process.
+// The native helper returns 128 days. Share one block around a month, or three contiguous
+// blocks from January 1 for the year grid and its title.
+const BLOCK_DAYS = 128
 const dates = Atom.family((block: Block | null) =>
   Atom.make(
     block === null
       ? Effect.succeed(empty)
-      : reported(askMain(calendar.secondaryDates(block.kind, block.language, block.first))).pipe(
-          Effect.map(
-            (labels): SecondaryDates =>
-              (day) =>
-                labels[day - block.first],
-          ),
+      : Effect.forEach(block.span === 'year' ? [0, 1, 2] : [0], (index) =>
+          reported(askMain(calendar.secondaryDates(block.kind, block.language, block.first + index * BLOCK_DAYS))),
+        ).pipe(
+          Effect.map((blocks): SecondaryDates => {
+            const labels = blocks.flat()
+            return (day) => labels[day - block.first]
+          }),
         ),
   ),
 )
@@ -36,6 +39,7 @@ const dates = Atom.family((block: Block | null) =>
 export function useSecondaryDates(
   { secondaryCalendar, hijriLanguage }: Settings,
   month: Date | undefined,
+  span: Span = 'month',
 ): SecondaryDates {
   const provided = useContext(SecondaryDatesContext)
   const block =
@@ -44,19 +48,25 @@ export function useSecondaryDates(
       : new Block({
           kind: secondaryCalendar,
           language: hijriLanguage,
-          first: dayOf(new Date(month.getFullYear(), month.getMonth(), 1)) - 48,
+          span,
+          first:
+            span === 'year'
+              ? dayOf(new Date(month.getFullYear(), 0, 1))
+              : dayOf(new Date(month.getFullYear(), month.getMonth(), 1)) - 48,
         })
   const result = useAtomValue(dates(block))
   return provided ?? Option.getOrElse(AsyncResult.value(result), () => empty)
 }
 
-export function secondaryTitle(shown: ShownDates | null, lookup: SecondaryDates): string | undefined {
-  if (!shown || shown.type === 'multiMonthYear') return undefined
+export function useSecondaryTitle(settings: Settings, shown: ShownDates | null): string | undefined {
+  const lookup = useSecondaryDates(settings, shown?.current, shown?.type === 'multiMonthYear' ? 'year' : 'month')
+  if (!shown) return undefined
   const { current, start, end, type } = shown
   const month = type === 'dayGridMonth'
   const from = lookup(dayOf(month ? new Date(current.getFullYear(), current.getMonth(), 1) : start))
   const to = lookup(dayOf(month ? new Date(current.getFullYear(), current.getMonth() + 1, 1) : end) - 1)
   if (!from || !to) return undefined
+  if (type === 'multiMonthYear') return from.year === to.year ? from.year : `${from.year} – ${to.year}`
   const last = `${to.month} ${to.year}`
   if (from.year !== to.year) return `${from.month} ${from.year} – ${last}`
   return from.month === to.month ? last : `${from.month} – ${last}`

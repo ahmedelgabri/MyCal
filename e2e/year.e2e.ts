@@ -3,6 +3,8 @@ import type { Locator, Page } from '@playwright/test'
 import { resize } from './app'
 import { boxOf, calendarEvents, clickMenuItem, eventDetails, expect, pan, settingsAt, signIn, test } from './app'
 
+const daysIn = (year: number): number => (new Date(year, 1, 29).getMonth() === 1 ? 366 : 365)
+
 const january = (page: Page, year: number): Locator =>
   page.locator(`[data-year-scroll] .nt-month[data-date="${year}-01"]`)
 
@@ -29,6 +31,29 @@ test('loads the selected year’s event dots and opens the corresponding day', a
   await expect.poll(dots).toContain('radial-gradient')
   await day.locator('.nt-day-number').click()
   await expect(calendarEvents(page, 'Rehearsal')).toBeVisible()
+})
+
+test('shows both dates throughout the year and opens a day from its secondary number', async ({ app, page }) => {
+  await page.keyboard.press('y')
+  await clickMenuItem(app, 'settings')
+  const panel = await settingsAt(page, 'Calendar')
+  await panel.getByRole('combobox', { name: 'Secondary calendar' }).click()
+  await page.getByRole('option', { name: 'Hijri (Umm al-Qura)', exact: true }).click()
+  await panel.getByRole('radio', { name: 'العربية' }).click()
+  await page.keyboard.press('Escape')
+
+  const year = new Date().getFullYear()
+  const dates = page.locator('.nt-day-number .secondary-date')
+  await expect(page.locator('#title .secondary-date')).toHaveText(/[٠-٩]/u)
+  await expect(dates).toHaveCount(daysIn(year))
+  await page.locator('#next').click()
+  await expect(dates).toHaveCount(daysIn(year + 1))
+  const last = page.locator(`[data-date="${year + 1}-12-31"] .nt-day-number .secondary-date`)
+  await expect(last).toHaveText(/^[٠-٩]+$/u)
+  const label = await last.getAttribute('title')
+  await last.click()
+  await expect(page.locator('#view')).toHaveText('Day')
+  await expect(page.locator(`.nt-day-header[data-date="${year + 1}-12-31"] .secondary-date`)).toHaveText(label ?? '')
 })
 
 test('shows a found event with its details beside it after a start in the year view', async ({ app, page }) => {

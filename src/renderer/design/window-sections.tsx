@@ -153,9 +153,12 @@ export function MonthView(): JSX.Element {
 
 export function YearView(): JSX.Element {
   return (
-    <Frame>
-      <Calendar.Year />
-    </Frame>
+    <>
+      <Frame>
+        <Calendar.Year />
+      </Frame>
+      <StoryLinks stories={[Window.HijriYear, Window.PersianYear]} />
+    </>
   )
 }
 
